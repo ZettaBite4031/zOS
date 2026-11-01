@@ -2,6 +2,7 @@
 #include <User/Runtime/Process.hpp>
 #include <User/Runtime/Synchronization.hpp>
 #include <User/Runtime/Thread.hpp>
+#include <User/Runtime/Sections.hpp>
 
 #include <ABI/SystemCalls.hpp>
 
@@ -27,6 +28,26 @@ namespace Zos::User::Runtime {
             register Uint64 first __asm__("rdi") = arg0;
             register Uint64 second __asm__("rsi") = arg1;
             __asm__ volatile("syscall" : "+a"(result) : "D"(first), "S"(second) : "rcx", "r11", "cc", "memory");
+            return result;
+        }
+
+        [[maybe_unused]]
+        [[nodiscard]] Uint64 Invoke3(ABI::NativeSystemCall call, Uint64 arg0, Uint64 arg1, Uint64 arg2) noexcept {
+            register Uint64 result __asm__("rax") = static_cast<Uint64>(call);
+            register Uint64 first __asm__("rdi") = arg0;
+            register Uint64 second __asm__("rsi") = arg1;
+            register Uint64 third __asm__("rdx") = arg2;
+            __asm__ volatile("syscall" : "+a"(result) : "D"(first), "S"(second), "d"(third) : "rcx", "r11", "cc", "memory");
+            return result;
+        }
+
+        [[nodiscard]] Uint64 Invoke4(ABI::NativeSystemCall call, Uint64 arg0, Uint64 arg1, Uint64 arg2, Uint64 arg3) noexcept {
+            register Uint64 result __asm__("rax") = static_cast<Uint64>(call);
+            register Uint64 first __asm__("rdi") = arg0;
+            register Uint64 second __asm__("rsi") = arg1;
+            register Uint64 third __asm__("rdx") = arg2;
+            register Uint64 fourth __asm__("r10") = arg3;
+            __asm__ volatile("syscall" : "+a"(result) : "D"(first), "S"(second), "d"(third), "r"(fourth) : "rcx", "r11", "cc", "memory");
             return result;
         }
     }
@@ -73,6 +94,16 @@ namespace Zos::User::Runtime {
 
     bool ReleaseMutex(Handle mutex) noexcept {
         return Invoke1(ABI::NativeSystemCall::ReleaseMutex, mutex.Value()) == 0;
+    }
+
+    void* MapSection(Handle section, unsigned long long section_page_offset, unsigned long long page_count, ABI::MemoryProtection protection) noexcept {
+        const Uint64 address = Invoke4(ABI::NativeSystemCall::MapSection, section.Value(), section_page_offset, page_count, static_cast<Uint64>(protection));
+        return address == ABI::InvalidMappingAddress ? nullptr : reinterpret_cast<void*>(address);
+    }
+
+    bool UnmapView(void* base) noexcept {
+        if (base == nullptr) return false;
+        return Invoke1(ABI::NativeSystemCall::UnmapView, reinterpret_cast<Uint64>(base)) == 0;
     }
 
     [[noreturn]] void ExitProcess(int status) noexcept {

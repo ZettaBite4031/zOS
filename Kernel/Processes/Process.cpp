@@ -33,11 +33,11 @@ namespace Zos::Kernel::Processes {
         return ProcessInitializationError::Success;
     }
 
-    ProcessInitializationError Process::InitializeIsolated(ProcessId id, Memory::PhysicalMemoryManager& physical_memory, const Architecture::AMD64::PageMap& kernel_page_map) noexcept {
+    ProcessInitializationError Process::InitializeIsolated(ProcessId id, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, const Architecture::AMD64::PageMap& kernel_page_map) noexcept {
         if (m_Initialized || m_PageMap != nullptr || m_OwnedPageMap.IsInitialized())
             return ProcessInitializationError::AlreadyInitialized;
 
-        if (!physical_memory.IsInitialized() || !physical_memory.IsMetadataAccessPromoted() ||
+        if (!physical_memory.IsInitialized() || !physical_memory.IsMetadataAccessPromoted() || !heap.IsInitialized() ||
             !kernel_page_map.IsInitialized() || !kernel_page_map.IsMetadataPromoted())
             return ProcessInitializationError::InvalidDependency;
 
@@ -55,6 +55,9 @@ namespace Zos::Kernel::Processes {
         if (!InitializeObject(ObjectKind)) return ProcessInitializationError::ObjectInitializationFailed;
         if (m_Handles.Initialize() != Objects::HandleError::Success)
             return ProcessInitializationError::HandleTableInitializationFailed;
+
+        if (m_Mappings.Initialize(m_OwnedPageMap, heap) != Memory::UserMappingError::Success)
+            return ProcessInitializationError::UserMappingInitializationFailed;
 
         m_Id = id;
         m_State = ProcessState::Active;
@@ -97,6 +100,13 @@ namespace Zos::Kernel::Processes {
         ++m_ThreadCount;
     }
 
+    void Process::CloseMappingsForTermination() noexcept {
+        if (!m_Mappings.IsInitialized()) return;
+        const Memory::UserMappingError error = m_Mappings.UnmapAll();
+        if (error != Memory::UserMappingError::Success)
+            Diagnostics::Fatal("Memory", Memory::UserMappings::Describe(error));
+    }
+
     void Process::CloseHandlesForTermination() noexcept {
         const Objects::HandleError error = m_Handles.CloseAll();
 
@@ -115,6 +125,7 @@ namespace Zos::Kernel::Processes {
         };
 
         m_State = ProcessState::Terminating;
+        CloseMappingsForTermination();
         CloseHandlesForTermination();
         return true;
     }
@@ -131,6 +142,7 @@ namespace Zos::Kernel::Processes {
         };
 
         m_State = ProcessState::Terminating;
+        CloseMappingsForTermination();
         CloseHandlesForTermination();
         return true;
     }
@@ -190,6 +202,7 @@ namespace Zos::Kernel::Processes {
         case ProcessInitializationError::KernelMappingInstallFailed: return "failed to install permanent kernel mappings into the process";
         case ProcessInitializationError::ObjectInitializationFailed: return "failed to initialize process object identity";
         case ProcessInitializationError::HandleTableInitializationFailed: return "failed to initialize process handle table";
+        case ProcessInitializationError::UserMappingInitializationFailed: return "failed to initialize process user mapping state";
         default: return "unknown process initialization error";
         }
     }

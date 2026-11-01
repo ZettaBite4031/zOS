@@ -88,6 +88,8 @@ namespace Zos::Kernel::Memory {
 
         [[nodiscard]] VirtualAllocationError Initialize(VirtualSpan managed_range, BootstrapMetadataArena& metadata) noexcept;
 
+        [[nodiscard]] VirtualAllocationError InitializeRuntime(VirtualSpan managed_range, KernelHeap& heap) noexcept;
+
         [[nodiscard]] VirtualAllocationError Reserve(Uint64 page_count, VirtualReservation& output, VirtualAllocationConstraints constraints = {}) noexcept;
 
         [[nodiscard]] VirtualAllocationError Release(VirtualReservation& reservation) noexcept;

@@ -1,24 +1,13 @@
 from pathlib import Path
 from SCons.Script import Action, File
 
-Import(
-    "kernel_environment",
-    "output_root",
-    "first_user_program",
-    "city_user_programs",
-    "object_test_program",
-    "wait_test_program",
-)
+Import("kernel_environment", "output_root", "first_user_program", "city_user_programs", "object_test_program", "wait_test_program", "section_test_program")
 
 component_output = f"{output_root}/Kernel"
 component_directory = Path(Dir(".").srcnode().abspath)
 linker_script = File("Linker.ld")
 source_exts = {".c", ".cc", ".cpp", ".cxx"}
-source_files = sorted(
-    path
-    for path in component_directory.rglob("*")
-    if path.is_file() and path.suffix.lower() in source_exts
-)
+source_files = sorted(path for path in component_directory.rglob("*") if path.is_file() and path.suffix.lower() in source_exts)
 
 if not source_files:
     raise RuntimeError("Kernel contains no translation units.")
@@ -27,8 +16,7 @@ kernel_objects = [
     kernel_environment.Object(
         target=f"{component_output}/{path.relative_to(component_directory).with_suffix(kernel_environment['OBJSUFFIX']).as_posix()}",
         source=File(str(path)),
-    )
-    for path in source_files
+    ) for path in source_files
 ]
 
 IMAGE_NAMES = (
@@ -38,6 +26,7 @@ IMAGE_NAMES = (
     "CitySurvivor",
     "ObjectTest",
     "WaitTest",
+    "SectionTest",
 )
 
 
@@ -91,6 +80,7 @@ images = [
     *(city_user_programs[name][0] for name in ("Exit", "Fault", "Survivor")),
     object_test_program[0],
     wait_test_program[0],
+    section_test_program[0],
 ]
 
 embedded_source = kernel_environment.Command(

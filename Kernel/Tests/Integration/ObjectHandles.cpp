@@ -39,7 +39,7 @@ namespace Zos::Kernel::Tests::Integration::ObjectHandles {
             };
 
             const auto error = instance.Launch(pid, tid, Executables::ObjectTestImage(), options, KernelStackPages, runtime.Memory.Physical,
-                runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap, runtime.Scheduling.BootstrapScheduler);
+                runtime.Memory.Heap, runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap, runtime.Scheduling.BootstrapScheduler);
 
             if (error != Processes::UserProcessLaunchError::Success)
                 Diagnostics::Fatal("Object", Processes::UserProcessInstance::Describe(error));

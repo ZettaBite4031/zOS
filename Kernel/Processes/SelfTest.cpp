@@ -17,7 +17,7 @@ namespace Zos::Kernel::Processes::SelfTest {
             process.ThreadCount() != 0 || process.OwnsAddressSpace() || process.AddressSpace() != &kernel_page_map ||
             !object.IsObjectInitialized() || object.Type() != Objects::ObjectType::Process || object.Id() == 0 ||
             object.ReferenceCount() != 1 || !process.Handles().IsInitialized() || process.Handles().ActiveCount() != 0 ||
-            !process.Handles().Validate())
+            !process.Handles().Validate() || process.Mappings().IsInitialized())
             Diagnostics::Fatal("Process", "kernel process initial state is invalid");
 
         Diagnostics::Write("[zOS/Process] Kernel process object and handle table verified.\n");
@@ -34,7 +34,8 @@ namespace Zos::Kernel::Processes::SelfTest {
             process_space == nullptr || process_space->RootTable() == memory.KernelPageMap.RootTable() ||
             !object.IsObjectInitialized() || object.Type() != Objects::ObjectType::Process || object.Id() == 0 ||
             object.ReferenceCount() != 1 || !process.Handles().IsInitialized() || process.Handles().ActiveCount() != 0 ||
-            !process.Handles().Validate())
+            !process.Handles().Validate() || !process.Mappings().IsInitialized() || process.Mappings().ViewCount() != 0 ||
+            !process.Mappings().Validate())
             Diagnostics::Fatal("Process", "isolated process ownership state is invalid");
 
         if (memory.KernelPageMap.IsMapped(ProbeAddress) || process_space->IsMapped(ProbeAddress))

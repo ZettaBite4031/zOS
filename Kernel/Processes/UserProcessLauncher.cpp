@@ -6,16 +6,16 @@
 
 namespace Zos::Kernel::Processes {
     UserProcessLaunchError UserProcessInstance::Prepare(ProcessId process_id, Scheduling::ThreadId thread_id, const Executables::ExecutableImageView& executable, const Executables::UserExecutableLoadOptions& load_options,
-        Memory::Uint64 kernel_stack_pages, Memory::PhysicalMemoryManager& physical_memory, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map) noexcept {
+        Memory::Uint64 kernel_stack_pages, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map) noexcept {
         if (m_State != UserProcessLaunchState::Empty || m_Process.IsInitialized() || m_Thread.IsInitialized() || m_Image.IsLoaded())
             return UserProcessLaunchError::AlreadyLaunched;
 
         if (process_id == 0 || thread_id == 0 || !executable.IsValid() || kernel_stack_pages == 0 || !physical_memory.IsInitialized() ||
-            !kernel_addresses.IsInitialized() || !kernel_page_map.IsInitialized() || !kernel_page_map.IsActive())
+            !kernel_addresses.IsInitialized() || !kernel_page_map.IsInitialized() || !kernel_page_map.IsActive() || !heap.IsInitialized())
             return UserProcessLaunchError::InvalidDependency;
 
         m_State = UserProcessLaunchState::Preparing;
-        const auto process_error = m_Process.InitializeIsolated(process_id, physical_memory, kernel_page_map);
+        const auto process_error = m_Process.InitializeIsolated(process_id, physical_memory, heap, kernel_page_map);
         if (process_error != ProcessInitializationError::Success) {
             m_State = UserProcessLaunchState::Failed;
             return m_LastError = UserProcessLaunchError::ProcessInitializationFailed;
@@ -70,8 +70,8 @@ namespace Zos::Kernel::Processes {
     }
 
     UserProcessLaunchError UserProcessInstance::Launch(ProcessId process_id, Scheduling::ThreadId thread_id, const Executables::ExecutableImageView& executable, const Executables::UserExecutableLoadOptions& load_options, Memory::Uint64 kernel_stack_pages,
-        Memory::PhysicalMemoryManager& physical_memory, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map, Scheduling::Scheduler& scheduler) noexcept {
-        const UserProcessLaunchError prepare_error = Prepare(process_id, thread_id, executable, load_options, kernel_stack_pages, physical_memory, kernel_addresses, kernel_page_map);
+        Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map, Scheduling::Scheduler& scheduler) noexcept {
+        const UserProcessLaunchError prepare_error = Prepare(process_id, thread_id, executable, load_options, kernel_stack_pages, physical_memory, heap, kernel_addresses, kernel_page_map);
         if (prepare_error != UserProcessLaunchError::Success) return prepare_error;
         return Start(scheduler);
     }

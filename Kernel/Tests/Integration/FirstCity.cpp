@@ -42,7 +42,7 @@ namespace Zos::Kernel::Tests::Integration::FirstCity {
                 .StackPageCount = StackPageCount,
             };
 
-            const auto error = instance.Launch(pid, tid, image, options, KernelStackPages, runtime.Memory.Physical,
+            const auto error = instance.Launch(pid, tid, image, options, KernelStackPages, runtime.Memory.Physical, runtime.Memory.Heap,
                     runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap, runtime.Scheduling.BootstrapScheduler);
 
             if (error != Processes::UserProcessLaunchError::Success)

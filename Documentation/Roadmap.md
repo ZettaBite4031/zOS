@@ -85,19 +85,19 @@ Step numbers refer to **feature milestones**, not commits or file sets. Completi
 
 ## Era III — Native object and service model
 
-### 21. Kernel object and handle manager ← NEXT
+### 21. Kernel object and handle manager ✅
 - Represent kernel-owned resources as typed objects with explicit identity and reference lifetime.
 - Give user mode validated, per-process handles rather than kernel pointers; establish handle closure, rights, and stale-handle protection.
 
-### 22. Waitable synchronization objects
+### 22. Waitable synchronization objects ✅
 - Add events, semaphores, mutexes, and timers.
 - Allow threads to block and wake without spinning.
 
-### 23. Shared sections and mapped memory
+### 23. Shared sections and mapped memory ✅
 - Share memory safely between processes.
 - Establish the base for mapped files, DLLs, IPC, and graphics buffers.
 
-### 24. Native IPC
+### 24. Native IPC <- NEXT
 - Add message/port-style process communication.
 - Support shared-memory and synchronization-backed IPC patterns.
 

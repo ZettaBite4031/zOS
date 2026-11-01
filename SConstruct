@@ -50,6 +50,14 @@ wait_test_program = SConscript(
     "User/WaitTest/SConscript",
     exports={"user_environment": user_environment, "output_root": output_root, "user_runtime_objects": user_runtime_objects},
 )
+section_test_program = SConscript(
+    "User/SectionTest/SConscript",
+    exports={
+        "user_environment": user_environment,
+        "output_root": output_root,
+        "user_runtime_objects": user_runtime_objects,
+    },
+)
 kernel = SConscript(
     "Kernel/SConscript",
     exports={
@@ -59,6 +67,7 @@ kernel = SConscript(
         "city_user_programs": city_user_programs,
         "object_test_program": object_test_program,
         "wait_test_program": wait_test_program,
+        "section_test_program": section_test_program,
     },
 )
 
@@ -235,6 +244,14 @@ wait_test_verification = host_environment.Command(
     source=wait_test_program,
     action=Action(VerifyUserProgram, "Verifying Step 22 waitable-object ELF $SOURCE"),
 )
+section_test_verification = host_environment.Command(
+    target=f"{output_root}/Verification/SectionTest.stamp",
+    source=section_test_program,
+    action=Action(
+        VerifyUserProgram,
+        "Verifying Step 23 shared-section ELF $SOURCE",
+    ),
+)
 
 staged_loader = host_environment.Command(
     target=f"{output_root}/ESP/EFI/BOOT/BOOTX64.EFI",
@@ -259,6 +276,7 @@ build_products = [
     *city_user_verifications,
     object_test_verification,
     wait_test_verification,
+    section_test_verification,
     staged_loader,
     staged_kernel,
 ]
@@ -272,6 +290,7 @@ Alias("verify", [
     *city_user_verifications,
     object_test_verification,
     wait_test_verification,
+    section_test_verification,
 ])
 
 Alias("debug-build", [*build_products, ovmf_variables])

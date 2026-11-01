@@ -84,7 +84,7 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
                 .StackPageCount = Contract::StackPageCount,
             };
 
-            const auto prepare_error = instance.Prepare(pid, tid, Executables::WaitTestImage(), options, KernelStackPages, runtime.Memory.Physical, runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap);
+            const auto prepare_error = instance.Prepare(pid, tid, Executables::WaitTestImage(), options, KernelStackPages, runtime.Memory.Physical, runtime.Memory.Heap, runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap);
             if (prepare_error != Processes::UserProcessLaunchError::Success)
                 Diagnostics::Fatal("Sync", Processes::UserProcessInstance::Describe(prepare_error));
 

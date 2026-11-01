@@ -19,6 +19,9 @@ namespace Zos::ABI {
         ResetEvent = 9,
         ReleaseSemaphore = 10,
         ReleaseMutex = 11,
+
+        MapSection = 12,
+        UnmapView = 13,
     };
 
     inline constexpr SystemCallNumber InvalidSystemCallResult{

@@ -87,7 +87,7 @@ namespace Zos::Kernel::Tests::Integration::NativeUserspace {
         }
 
         void InitializeProcess(KernelRuntime& runtime) noexcept {
-            const auto process_error = g_Fixture.Process.InitializeIsolated(TestProcessId, runtime.Memory.Physical, runtime.Memory.KernelPageMap);
+            const auto process_error = g_Fixture.Process.InitializeIsolated(TestProcessId, runtime.Memory.Physical, runtime.Memory.Heap, runtime.Memory.KernelPageMap);
             if (process_error != Processes::ProcessInitializationError::Success)
                 Diagnostics::Fatal("Process", Processes::Process::Describe(process_error));
 

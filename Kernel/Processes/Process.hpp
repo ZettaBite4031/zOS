@@ -2,6 +2,7 @@
 
 #include <Kernel/Architecture/AMD64/Paging.hpp>
 #include <Kernel/Memory/PhysicalMemory.hpp>
+#include <Kernel/Memory/UserMappings.hpp>
 #include <Kernel/Objects/HandleTable.hpp>
 #include <Kernel/Objects/Object.hpp>
 #include <Kernel/UserFault.hpp>
@@ -29,6 +30,7 @@ namespace Zos::Kernel::Processes {
         KernelMappingInstallFailed,
         ObjectInitializationFailed,
         HandleTableInitializationFailed,
+        UserMappingInitializationFailed,
     };
 
     struct ProcessFaultRecord final {
@@ -66,7 +68,7 @@ namespace Zos::Kernel::Processes {
          * page map while required lower-half kernel mappings are reproduced
          * privately. User mappings therefore remain process-private.
          */
-        [[nodiscard]] ProcessInitializationError InitializeIsolated(ProcessId id, Memory::PhysicalMemoryManager& physical_memory, const Architecture::AMD64::PageMap& kernel_page_map) noexcept;
+        [[nodiscard]] ProcessInitializationError InitializeIsolated(ProcessId id, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, const Architecture::AMD64::PageMap& kernel_page_map) noexcept;
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] ProcessId Id() const noexcept { return m_Id; }
@@ -80,6 +82,9 @@ namespace Zos::Kernel::Processes {
 
         [[nodiscard]] Objects::HandleTable& Handles() noexcept { return m_Handles; }
         [[nodiscard]] const Objects::HandleTable& Handles() const noexcept { return m_Handles; }
+
+        [[nodiscard]] Memory::UserMappings& Mappings() noexcept { return m_Mappings; }
+        [[nodiscard]] const Memory::UserMappings& Mappings() const noexcept { return m_Mappings; }
 
         [[nodiscard]] const ProcessFaultRecord& FaultRecord() const noexcept { return m_FaultRecord; }
         [[nodiscard]] const ProcessExitRecord& ExitRecord() const noexcept { return m_ExitRecord; }
@@ -97,6 +102,7 @@ namespace Zos::Kernel::Processes {
 
         void NotifyThreadTerminated(Scheduling::Thread& thread) noexcept;
         void AttachThread(Scheduling::Thread& thread) noexcept;
+        void CloseMappingsForTermination() noexcept;
         void CloseHandlesForTermination() noexcept;
         void Print() const noexcept;
 
@@ -107,6 +113,7 @@ namespace Zos::Kernel::Processes {
         Architecture::AMD64::PageMap* m_PageMap{};
 
         Objects::HandleTable m_Handles{};
+        Memory::UserMappings m_Mappings{};
 
         Scheduling::Thread* m_ThreadHead{};
         Scheduling::Thread* m_ThreadTail{};

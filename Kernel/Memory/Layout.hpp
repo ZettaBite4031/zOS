@@ -18,12 +18,19 @@ namespace Zos::Kernel::Memory::Layout {
     inline constexpr VirtualAddress KernelSpecialBase{0xFFFFF00000000000ULL  };
     inline constexpr VirtualAddress FutureKernelImageBase{ 0xFFFFFFFF80000000ULL };
 
+    inline constexpr VirtualAddress UserDynamicBase{ 0x0000100000000000ULL };
+    inline constexpr Uint64 UserDynamicSize{ 16ULL * 1024 * 1024 * 1024 * 1024 };
+
     [[nodiscard]] constexpr VirtualSpan KernelDynamicSpan() noexcept {
         return VirtualSpan{ KernelDynamicBase, KernelDynamicSize / PageSize };
     }
 
     [[nodiscard]] constexpr VirtualSpan KernelMmioSpan() noexcept {
         return VirtualSpan{ KernelMmioBase, KernelMmioSize / PageSize };
+    }
+
+    [[nodiscard]] constexpr VirtualSpan UserDynamicSpan() noexcept {
+        return VirtualSpan{ UserDynamicBase, UserDynamicSize / PageSize };
     }
 
     [[nodiscard]] constexpr bool IsDirectMappable(PhysicalAddress address) noexcept {
@@ -44,4 +51,6 @@ namespace Zos::Kernel::Memory::Layout {
     static_assert(KernelDynamicBase.Value() + KernelDynamicSize == KernelMmioBase.Value());
     static_assert(KernelMmioBase.Value() + KernelMmioSize == KernelSpecialBase.Value());
     static_assert(KernelSpecialBase < FutureKernelImageBase);
+    static_assert((UserDynamicBase.Value() & (PageSize - 1)) == 0);
+    static_assert(UserDynamicBase.Value() + UserDynamicSize < 0x0000800000000000ULL);
 }

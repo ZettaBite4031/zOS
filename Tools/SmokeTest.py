@@ -23,6 +23,8 @@ REQUIRED = (
     "[zOS/City] First City verified.",
     "[zOS/Object] Kernel object and handle model verified.",
     "[zOS/Kernel] Permanent kernel runtime entered.",
+    "[zOS/Sync] Waitable synchronization model verified.",
+    "[zOS/Section] Shared sections and mapped memory verified.",
 )
 
 
@@ -104,9 +106,7 @@ def main() -> int:
         )
         return 1
 
-    print(
-        "PASS: native runtime, First City, Step 21 handles, and permanent runtime reached"
-    )
+    print("PASS: native runtime, First City, Step 21 handles, Step 22 waits, Step 23 sections, and permanent runtime reached")
     return 0
 
 

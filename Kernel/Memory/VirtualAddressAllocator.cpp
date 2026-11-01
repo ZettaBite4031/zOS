@@ -154,6 +154,40 @@ namespace Zos::Kernel::Memory {
         return VirtualAllocationError::Success;
     }
 
+    VirtualAllocationError VirtualAddressAllocator::InitializeRuntime(VirtualSpan managed_range, KernelHeap& heap) noexcept {
+        if (IsInitialized()) return VirtualAllocationError::AlreadyInitialized;
+        if (!heap.IsInitialized() || managed_range.IsEmpty() || !managed_range.Base.IsPageAligned() || 
+            managed_range.PageCount > MaximumValue / PageSize) return VirtualAllocationError::InvalidRequest;
+
+        Uint64 managed_end{};
+        if (!TryRangeEnd(managed_range.Base.Value(), managed_range.SizeBytes(), managed_end))
+            return VirtualAllocationError::InvalidRequest;
+        (void)managed_end;
+
+        m_BootstrapMetadata = nullptr;
+        m_PermanentMetadata = &heap;
+
+        m_ManagedRange = managed_range;
+        m_NextReservationId = 1;
+
+        FreeExtent* initial = AcquireExtent(managed_range.Base.Value(), managed_range.PageCount);
+        if (initial == nullptr) {
+            m_PermanentMetadata = nullptr;
+            m_ManagedRange = {};
+            return VirtualAllocationError::OutOfMetadata;
+        }
+
+        m_FreeHead = initial;
+        m_FreeTail = initial;
+
+        m_Statistics.ManagedPages = managed_range.PageCount;
+        m_Statistics.FreePages = managed_range.PageCount;
+        m_Statistics.FreeExtentCount = 1;
+
+        m_Initialized = true;
+        return VirtualAllocationError::Success;
+    }
+
     bool VirtualAddressAllocator::FindLowCandidate(const FreeExtent& extent, Uint64 page_count, Uint64 alignment, Uint64& candidate) const noexcept {
         if (page_count > MaximumValue / PageSize) return false;
 

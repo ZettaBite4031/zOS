@@ -1,5 +1,6 @@
 #include <Kernel/SystemCalls/SystemCalls.hpp>
 
+#include <Kernel/Memory/SystemCalls.hpp>
 #include <Kernel/Objects/SystemCalls.hpp>
 #include <Kernel/Processes/Process.hpp>
 #include <Kernel/Processes/SystemCalls.hpp>
@@ -9,10 +10,7 @@
 #include <Kernel/Synchronization/SystemCalls.hpp>
 
 namespace Zos::Kernel::SystemCalls {
-    Memory::Uint64 DispatchNative(
-        const Request& request,
-        Context& context
-    ) noexcept {
+    Memory::Uint64 DispatchNative(const Request& request, Context& context) noexcept {
         if (!context.CurrentProcess.IsInitialized() || context.CurrentProcess.State() != Processes::ProcessState::Active ||
             !context.CurrentThread.IsInitialized() || context.CurrentThread.OwningProcess() != &context.CurrentProcess ||
             !context.CurrentScheduler.IsInitialized() || context.CurrentScheduler.CurrentThread() != &context.CurrentThread)
@@ -33,6 +31,9 @@ namespace Zos::Kernel::SystemCalls {
         case NativeSystemCall::ResetEvent: return Synchronization::SystemCalls::ResetEvent(context, request.Arguments[0]);
         case NativeSystemCall::ReleaseSemaphore: return Synchronization::SystemCalls::ReleaseSemaphore(context, request.Arguments[0], request.Arguments[1]);
         case NativeSystemCall::ReleaseMutex: return Synchronization::SystemCalls::ReleaseMutex(context, request.Arguments[0]);
+        
+        case NativeSystemCall::MapSection: return Memory::SystemCalls::MapSection(context, request.Arguments[0], request.Arguments[1], request.Arguments[2], request.Arguments[3]);
+        case NativeSystemCall::UnmapView: return Memory::SystemCalls::UnmapView(context, request.Arguments[0]);
 
         default: return InvalidSystemCallResult;
         }

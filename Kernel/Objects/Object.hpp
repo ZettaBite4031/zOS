@@ -13,6 +13,7 @@ namespace Zos::Kernel::Objects {
         Semaphore,
         Mutex,
         Timer,
+        Section,
     };
 
     class HandleTable;
@@ -57,6 +58,14 @@ namespace Zos::Kernel::Objects {
 
         ObjectReference(const ObjectReference&) = delete;
         ObjectReference& operator=(const ObjectReference&) = delete;
+
+        [[nodiscard]] static bool Acquire(T& object, ObjectReference& output) noexcept {
+            if (output.m_Object != nullptr) return false;
+            Object& base = static_cast<Object&>(object);
+            if (!base.AddReference()) return false;
+            output.m_Object = &object;
+            return true;
+        }
 
         ObjectReference(ObjectReference&& other) noexcept
             : m_Object(other.m_Object) {
