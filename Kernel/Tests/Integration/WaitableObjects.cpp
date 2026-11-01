@@ -298,6 +298,8 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
     }
 
     void Run(KernelRuntime& runtime) noexcept {
+        const Uint64 blocked_baseline = runtime.Scheduling.BootstrapScheduler.BlockedCount();
+
         VerifyEvent(runtime);
         Diagnostics::Write("[zOS/Event] Blocking wake verified.\n");
 
@@ -310,8 +312,8 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
         VerifyTimer(runtime);
         Diagnostics::Write("[zOS/Timer] Waitable timer expiration verified.\n");
 
-        if (runtime.Scheduling.BootstrapScheduler.BlockedCount() != 0)
-            Diagnostics::Fatal("Scheduler", "blocked-thread accounting did not return to zero");
+        if (runtime.Scheduling.BootstrapScheduler.BlockedCount() != blocked_baseline)
+            Diagnostics::Fatal("Scheduler", "waitable-object tests leaked blocked threads");
 
         Diagnostics::Write("[zOS/Wait] Wait queue invariants verified.\n");
         Diagnostics::Write("[zOS/Scheduler] Blocked threads removed from runnable rotation.\n");

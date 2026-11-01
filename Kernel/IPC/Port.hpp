@@ -19,6 +19,7 @@ namespace Zos::Kernel::IPC {
         AlreadyInitialized,
         NotInitialized,
         ObjectInitializationFailed,
+        QueueEmpty,
         QueueFull,
         SchedulerFailure,
         QueueCorrupted,
@@ -41,6 +42,7 @@ namespace Zos::Kernel::IPC {
             Scheduling::Scheduler& scheduler) noexcept;
 
         [[nodiscard]] PortError Receive(Scheduling::Scheduler& scheduler, ABI::IpcMessage& output) noexcept;
+        [[nodiscard]] PortError TryReceive(ABI::IpcMessage& output) noexcept;
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] Memory::Uint64 MessageCount() const noexcept { return m_Count; }
@@ -51,6 +53,8 @@ namespace Zos::Kernel::IPC {
         [[nodiscard]] static const char* Describe(PortError error) noexcept;
 
     private:
+        [[nodiscard]] PortError DequeueLocked(ABI::IpcMessage& output) noexcept;
+        
         ABI::IpcMessage m_Messages[Capacity]{};
 
         Synchronization::WaitQueue m_Receivers{};

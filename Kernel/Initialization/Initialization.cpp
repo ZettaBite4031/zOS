@@ -10,6 +10,7 @@
 #include <Kernel/Scheduling/Initialization.hpp>
 #include <Kernel/Tests/Integration/BootSuite.hpp>
 #include <Kernel/Userspace/Initialization.hpp>
+#include <Kernel/Services/Initialization.hpp>
 
 namespace Zos::Kernel::Initialization {
     namespace {
@@ -21,9 +22,10 @@ namespace Zos::Kernel::Initialization {
             Processes::Initialize(runtime.Processes, runtime.Memory);
             Scheduling::Initialize(runtime);
             Userspace::Initialize(runtime.Userspace, runtime.Architecture);
+            Services::Initialize(runtime);
 
             Tests::Integration::RunBootSuite(runtime);
-            Runtime::Enter();
+            Runtime::Enter(runtime);
         }
     }
 

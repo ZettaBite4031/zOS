@@ -8,6 +8,7 @@
 #include <Kernel/Processes/State.hpp>
 #include <Kernel/Scheduling/State.hpp>
 #include <Kernel/Userspace/State.hpp>
+#include <Kernel/Services/State.hpp>
 
 namespace Zos::Kernel {
     /*
@@ -26,6 +27,7 @@ namespace Zos::Kernel {
         Processes::State Processes{};
         Scheduling::State Scheduling{};
         Userspace::State Userspace{};
+        Services::State Services{};
     };
 
     [[nodiscard]] KernelRuntime& GetKernelRuntime() noexcept;

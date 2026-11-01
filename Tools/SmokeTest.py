@@ -26,13 +26,14 @@ REQUIRED = (
     "[zOS/Sync] Waitable synchronization model verified.",
     "[zOS/Section] Shared sections and mapped memory verified.",
     "[zOS/IPC] Native IPC model verified.",
+    "[zOS/Service] Native system service model verified.",
 )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--configuration", choices=("Debug", "Release"), default="Debug")
-    parser.add_argument("--timeout", type=float, default=45.0)
+    parser.add_argument("--timeout", type=float, default=10.0)
     args = parser.parse_args()
 
     if args.timeout <= 0:
@@ -107,7 +108,7 @@ def main() -> int:
         )
         return 1
 
-    print("PASS: native runtime, First City, Step 21 handles, Step 22 waits, Step 23 sections, Step 24 IPC, and permanent runtime reached")
+    print("PASS: native runtime, First City, Step 21 handles, Step 22 waits, Step 23 sections, Step 24 IPC, Step 25 services, and permanent runtime reached")
     return 0
 
 

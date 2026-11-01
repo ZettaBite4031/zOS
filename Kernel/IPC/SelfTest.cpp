@@ -32,6 +32,10 @@ namespace Zos::Kernel::IPC::SelfTest {
         if (port.MessageCount() != 0 || port.ReceiverCount() != 0 || !port.Validate())
             Diagnostics::Fatal("IPC", "port self-test final state is invalid");
 
+        ABI::IpcMessage empty_probe{};
+        if (port.TryReceive(empty_probe) != PortError::QueueEmpty)
+            Diagnostics::Fatal("IPC", "empty nonblocking port receive did not report QueueEmpty");
+
         Diagnostics::Write("[zOS/IPC] Port queue foundation verified.\n");
         Diagnostics::Write("[zOS/IPC] FIFO message ordering verified.\n");
         Diagnostics::Write("[zOS/IPC] Bounded queue behavior verified.\n");

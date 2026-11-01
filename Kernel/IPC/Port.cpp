@@ -66,15 +66,13 @@ namespace Zos::Kernel::IPC {
             if (wait_error != Synchronization::SynchronizationError::Success) return PortError::SchedulerFailure;
         }
 
-        if (m_Head >= Capacity || m_Count > Capacity)
-            return PortError::QueueCorrupted;
+        return DequeueLocked(output);
+    }
 
-        output = m_Messages[m_Head];
-        m_Messages[m_Head] = {};
-        m_Head = (m_Head + 1) % Capacity;
-        
-        m_Count--;
-        return PortError::Success;
+    PortError Port::TryReceive(ABI::IpcMessage& output) noexcept {
+        if (!m_Initialized) return PortError::NotInitialized;
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        return DequeueLocked(output);
     }
 
     bool Port::Validate() const noexcept {
@@ -91,12 +89,25 @@ namespace Zos::Kernel::IPC {
         return true;
     }
 
+    PortError Port::DequeueLocked(ABI::IpcMessage& output) noexcept {
+        if (m_Count == 0) return PortError::QueueEmpty;
+        if (m_Head >= Capacity || m_Count > Capacity) return PortError::QueueCorrupted;
+
+        output = m_Messages[m_Head];
+        m_Messages[m_Head] = {};
+        m_Head = (m_Head + 1) % Capacity;
+
+        m_Count--;
+        return PortError::Success;
+    }
+
     const char* Port::Describe(PortError error) noexcept {
         switch (error) {
         case PortError::Success: return "success";
         case PortError::AlreadyInitialized: return "IPC port is already initialized";
         case PortError::NotInitialized: return "IPC port is not initialized";
         case PortError::ObjectInitializationFailed: return "failed to initialize IPC port object identity";
+        case PortError::QueueEmpty: return "IPC port message queue is empty";
         case PortError::QueueFull: return "IPC port message queue is full";
         case PortError::SchedulerFailure: return "IPC port failed to block or wake a receiver";
         case PortError::QueueCorrupted: return "IPC port queue state is corrupt";

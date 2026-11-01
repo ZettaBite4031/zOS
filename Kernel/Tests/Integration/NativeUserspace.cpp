@@ -308,7 +308,7 @@ namespace Zos::Kernel::Tests::Integration::NativeUserspace {
             Diagnostics::Write("[zOS/User] Ring 3 architectural transition verified.\n");
         }
 
-        void VerifySystemCalls(KernelRuntime& runtime) noexcept {
+        void VerifySystemCalls(KernelRuntime& runtime, Uint64 syscall_baseline) noexcept {
             volatile auto* state = ProgramState();
             if (state == nullptr)
                 Diagnostics::Fatal("Syscall", "syscall test lost the first user program state mapping");
@@ -334,8 +334,8 @@ namespace Zos::Kernel::Tests::Integration::NativeUserspace {
                 state->StackBeforeSystemCall >= g_Fixture.Image.StackTop().Value())
                 Diagnostics::Fatal("Syscall", "SYSRET did not restore the original user stack state");
 
-            if (runtime.Userspace.SystemCalls.DispatchCount() != 1)
-                Diagnostics::Fatal("Syscall", "unexpected native syscall dispatch count");
+            if (runtime.Userspace.SystemCalls.DispatchCount() != syscall_baseline + 1)
+                Diagnostics::Fatal("Syscall", "native syscall test did not contribute exactly one dispatch");
 
             const Uint64 progress_before = state->Progress;
             const Uint64 continuation_start = runtime.Time.Clock.Nanoseconds();
@@ -362,7 +362,7 @@ namespace Zos::Kernel::Tests::Integration::NativeUserspace {
             Diagnostics::Write("[zOS/Syscall] Native syscall round trip verified.\n");
         }
 
-        void VerifyRuntimeExit(KernelRuntime& runtime) noexcept {
+        void VerifyRuntimeExit(KernelRuntime& runtime, Uint64 syscall_baseline) noexcept {
             volatile auto* state = ProgramState();
             if (state == nullptr)
                 Diagnostics::Fatal("Runtime", "native user runtime state mapping is unavailable");
@@ -377,8 +377,8 @@ namespace Zos::Kernel::Tests::Integration::NativeUserspace {
 
             const Uint64 initial_terminations = runtime.Scheduling.BootstrapScheduler.TerminationCount();
             const Uint64 initial_syscalls = runtime.Userspace.SystemCalls.DispatchCount();
-            if (initial_syscalls != 1)
-                Diagnostics::Fatal("Runtime", "unexpected syscall count before process exit");
+            if (initial_syscalls != syscall_baseline + 1)
+                Diagnostics::Fatal("Runtime", "unexpected native-user syscall delta before process exit");
 
             state->ExitRequest = 1;
             const Uint64 timeout_start = runtime.Time.Clock.Nanoseconds();
@@ -438,11 +438,12 @@ namespace Zos::Kernel::Tests::Integration::NativeUserspace {
     }
 
     void Run(KernelRuntime& runtime) noexcept {
+        const Uint64 syscall_baseline = runtime.Userspace.SystemCalls.DispatchCount();
         InitializeProcess(runtime);
         VerifyCrossProcessScheduling(runtime);
         LoadExecutable(runtime);
         VerifyRing3(runtime);
-        VerifySystemCalls(runtime);
-        VerifyRuntimeExit(runtime);
+        VerifySystemCalls(runtime, syscall_baseline);
+        VerifyRuntimeExit(runtime, syscall_baseline);
     }
 }

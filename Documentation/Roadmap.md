@@ -101,11 +101,11 @@ Step numbers refer to **feature milestones**, not commits or file sets. Completi
 - Add message/port-style process communication.
 - Support shared-memory and synchronization-backed IPC patterns.
 
-### 25. System service model <- NEXT
+### 25. System service model ✅
 - Start and supervise privileged user-mode services.
 - Move policy out of the kernel where appropriate.
 
-### 26. Process security foundation
+### 26. Process security foundation <- NEXT
 - Introduce identities, security tokens, privileges, and access checks.
 - Make the model usable by later files, devices, IPC, and services.
 

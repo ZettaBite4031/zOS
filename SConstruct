@@ -66,6 +66,22 @@ ipc_test_program = SConscript(
         "user_runtime_objects": user_runtime_objects,
     },
 )
+system_service_program = SConscript(
+    "User/SystemService/SConscript",
+    exports={
+        "user_environment": user_environment,
+        "output_root": output_root,
+        "user_runtime_objects": user_runtime_objects,
+    },
+)
+service_client_program = SConscript(
+    "User/ServiceClient/SConscript",
+    exports={
+        "user_environment": user_environment,
+        "output_root": output_root,
+        "user_runtime_objects": user_runtime_objects,
+    },
+)
 kernel = SConscript(
     "Kernel/SConscript",
     exports={
@@ -77,6 +93,8 @@ kernel = SConscript(
         "wait_test_program": wait_test_program,
         "section_test_program": section_test_program,
         "ipc_test_program": ipc_test_program,
+        "system_service_program": system_service_program,
+        "service_client_program": service_client_program,
     },
 )
 
@@ -269,6 +287,22 @@ ipc_test_verification = host_environment.Command(
         "Verifying Step 24 native IPC ELF $SOURCE",
     ),
 )
+system_service_verification = host_environment.Command(
+    target=f"{output_root}/Verification/SystemService.stamp",
+    source=system_service_program,
+    action=Action(
+        VerifyUserProgram,
+        "Verifying Step 25 system service ELF $SOURCE",
+    ),
+)
+service_client_verification = host_environment.Command(
+    target=f"{output_root}/Verification/ServiceClient.stamp",
+    source=service_client_program,
+    action=Action(
+        VerifyUserProgram,
+        "Verifying Step 25 service client ELF $SOURCE",
+    ),
+)
 
 staged_loader = host_environment.Command(
     target=f"{output_root}/ESP/EFI/BOOT/BOOTX64.EFI",
@@ -295,6 +329,8 @@ build_products = [
     wait_test_verification,
     section_test_verification,
     ipc_test_verification,
+    system_service_verification,
+    service_client_verification,
     staged_loader,
     staged_kernel,
 ]
@@ -310,6 +346,8 @@ Alias("verify", [
     wait_test_verification,
     section_test_verification,
     ipc_test_verification,
+    system_service_verification,
+    service_client_verification,
 ])
 
 Alias("debug-build", [*build_products, ovmf_variables])

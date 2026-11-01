@@ -15,4 +15,7 @@ namespace Zos::Kernel::Executables {
     [[nodiscard]] EmbeddedImage WaitTestImage() noexcept;
     [[nodiscard]] EmbeddedImage SectionTestImage() noexcept;
     [[nodiscard]] EmbeddedImage IPCTestImage() noexcept;
+
+    [[nodiscard]] EmbeddedImage SystemServiceImage() noexcept;
+    [[nodiscard]] EmbeddedImage ServiceClientImage() noexcept;
 }

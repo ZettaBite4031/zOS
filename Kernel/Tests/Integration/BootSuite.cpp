@@ -7,6 +7,7 @@
 #include <Kernel/Tests/Integration/WaitableObjects.hpp>
 #include <Kernel/Tests/Integration/SharedSections.hpp>
 #include <Kernel/Tests/Integration/NativeIPC.hpp>
+#include <Kernel/Tests/Integration/SystemServices.hpp>
 
 #include <Kernel/IPC/SelfTest.hpp>
 
@@ -26,5 +27,7 @@ namespace Zos::Kernel::Tests::Integration {
 
         IPC::SelfTest::VerifyFoundation(runtime);
         NativeIPC::Run(runtime);
+
+        SystemServices::Run(runtime);
     }
 }

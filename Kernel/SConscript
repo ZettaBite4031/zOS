@@ -1,7 +1,8 @@
 from pathlib import Path
 from SCons.Script import Action, File
 
-Import("kernel_environment", "output_root", "first_user_program", "city_user_programs", "object_test_program", "wait_test_program", "section_test_program", "ipc_test_program",)
+Import("kernel_environment", "output_root", "first_user_program", "city_user_programs", "object_test_program", 
+       "wait_test_program", "section_test_program", "ipc_test_program", "system_service_program", "service_client_program")
 
 component_output = f"{output_root}/Kernel"
 component_directory = Path(Dir(".").srcnode().abspath)
@@ -27,7 +28,9 @@ IMAGE_NAMES = (
     "ObjectTest",
     "WaitTest",
     "SectionTest",
-    "IPCTest"
+    "IPCTest",
+    "SystemService",
+    "ServiceClient",
 )
 
 
@@ -83,6 +86,8 @@ images = [
     wait_test_program[0],
     section_test_program[0],
     ipc_test_program[0],
+    system_service_program[0],
+    service_client_program[0],
 ]
 
 embedded_source = kernel_environment.Command(
