@@ -6,6 +6,9 @@
 #include <Kernel/Tests/Integration/ObjectHandles.hpp>
 #include <Kernel/Tests/Integration/WaitableObjects.hpp>
 #include <Kernel/Tests/Integration/SharedSections.hpp>
+#include <Kernel/Tests/Integration/NativeIPC.hpp>
+
+#include <Kernel/IPC/SelfTest.hpp>
 
 namespace Zos::Kernel::Tests::Integration {
     void RunBootSuite(KernelRuntime& runtime) noexcept {
@@ -20,5 +23,8 @@ namespace Zos::Kernel::Tests::Integration {
         WaitableObjects::Run(runtime);
 
         SharedSections::Run(runtime);
+
+        IPC::SelfTest::VerifyFoundation(runtime);
+        NativeIPC::Run(runtime);
     }
 }

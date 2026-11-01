@@ -97,11 +97,11 @@ Step numbers refer to **feature milestones**, not commits or file sets. Completi
 - Share memory safely between processes.
 - Establish the base for mapped files, DLLs, IPC, and graphics buffers.
 
-### 24. Native IPC <- NEXT
+### 24. Native IPC ✅
 - Add message/port-style process communication.
 - Support shared-memory and synchronization-backed IPC patterns.
 
-### 25. System service model
+### 25. System service model <- NEXT
 - Start and supervise privileged user-mode services.
 - Move policy out of the kernel where appropriate.
 

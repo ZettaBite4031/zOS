@@ -58,6 +58,14 @@ section_test_program = SConscript(
         "user_runtime_objects": user_runtime_objects,
     },
 )
+ipc_test_program = SConscript(
+    "User/IPCTest/SConscript",
+    exports={
+        "user_environment": user_environment,
+        "output_root": output_root,
+        "user_runtime_objects": user_runtime_objects,
+    },
+)
 kernel = SConscript(
     "Kernel/SConscript",
     exports={
@@ -68,6 +76,7 @@ kernel = SConscript(
         "object_test_program": object_test_program,
         "wait_test_program": wait_test_program,
         "section_test_program": section_test_program,
+        "ipc_test_program": ipc_test_program,
     },
 )
 
@@ -252,6 +261,14 @@ section_test_verification = host_environment.Command(
         "Verifying Step 23 shared-section ELF $SOURCE",
     ),
 )
+ipc_test_verification = host_environment.Command(
+    target=f"{output_root}/Verification/IPCTest.stamp",
+    source=ipc_test_program,
+    action=Action(
+        VerifyUserProgram,
+        "Verifying Step 24 native IPC ELF $SOURCE",
+    ),
+)
 
 staged_loader = host_environment.Command(
     target=f"{output_root}/ESP/EFI/BOOT/BOOTX64.EFI",
@@ -277,6 +294,7 @@ build_products = [
     object_test_verification,
     wait_test_verification,
     section_test_verification,
+    ipc_test_verification,
     staged_loader,
     staged_kernel,
 ]
@@ -291,6 +309,7 @@ Alias("verify", [
     object_test_verification,
     wait_test_verification,
     section_test_verification,
+    ipc_test_verification,
 ])
 
 Alias("debug-build", [*build_products, ovmf_variables])

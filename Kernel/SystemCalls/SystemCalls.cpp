@@ -8,6 +8,7 @@
 #include <Kernel/Scheduling/SystemCalls.hpp>
 #include <Kernel/Scheduling/Thread.hpp>
 #include <Kernel/Synchronization/SystemCalls.hpp>
+#include <Kernel/IPC/SystemCalls.hpp>
 
 namespace Zos::Kernel::SystemCalls {
     Memory::Uint64 DispatchNative(const Request& request, Context& context) noexcept {
@@ -34,6 +35,9 @@ namespace Zos::Kernel::SystemCalls {
         
         case NativeSystemCall::MapSection: return Memory::SystemCalls::MapSection(context, request.Arguments[0], request.Arguments[1], request.Arguments[2], request.Arguments[3]);
         case NativeSystemCall::UnmapView: return Memory::SystemCalls::UnmapView(context, request.Arguments[0]);
+
+        case NativeSystemCall::SendMessage: return IPC::SystemCalls::SendMessage(context, request.Arguments[0], request.Arguments[1], request.Arguments[2], request.Arguments[3], request.Arguments[4], request.Arguments[5]);
+        case NativeSystemCall::ReceiveMessage: return IPC::SystemCalls::ReceiveMessage(context, request.Arguments[0], request.Arguments[1]);
 
         default: return InvalidSystemCallResult;
         }

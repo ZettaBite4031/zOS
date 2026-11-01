@@ -3,6 +3,7 @@
 #include <User/Runtime/Synchronization.hpp>
 #include <User/Runtime/Thread.hpp>
 #include <User/Runtime/Sections.hpp>
+#include <User/Runtime/IPC.hpp>
 
 #include <ABI/SystemCalls.hpp>
 
@@ -48,6 +49,30 @@ namespace Zos::User::Runtime {
             register Uint64 third __asm__("rdx") = arg2;
             register Uint64 fourth __asm__("r10") = arg3;
             __asm__ volatile("syscall" : "+a"(result) : "D"(first), "S"(second), "d"(third), "r"(fourth) : "rcx", "r11", "cc", "memory");
+            return result;
+        }
+
+        [[maybe_unused]]
+        [[nodiscard]] Uint64 Invoke5(ABI::NativeSystemCall call, Uint64 arg0, Uint64 arg1, Uint64 arg2, Uint64 arg3, Uint64 arg4) noexcept {
+            register Uint64 result __asm__("rax") = static_cast<Uint64>(call);
+            register Uint64 first __asm__("rdi") = arg0;
+            register Uint64 second __asm__("rsi") = arg1;
+            register Uint64 third __asm__("rdx") = arg2;
+            register Uint64 fourth __asm__("r10") = arg3;
+            register Uint64 fifth __asm__("r8") = arg4;
+            __asm__ volatile("syscall" : "+a"(result) : "D"(first), "S"(second), "d"(third), "r"(fourth), "r"(fifth) : "rcx", "r11", "cc", "memory");
+            return result;
+        }
+
+        [[nodiscard]] Uint64 Invoke6(ABI::NativeSystemCall call, Uint64 arg0, Uint64 arg1, Uint64 arg2, Uint64 arg3, Uint64 arg4, Uint64 arg5) noexcept {
+            register Uint64 result __asm__("rax") = static_cast<Uint64>(call);
+            register Uint64 first __asm__("rdi") = arg0;
+            register Uint64 second __asm__("rsi") = arg1;
+            register Uint64 third __asm__("rdx") = arg2;
+            register Uint64 fourth __asm__("r10") = arg3;
+            register Uint64 fifth __asm__("r8") = arg4;
+            register Uint64 sixth __asm__("r9") = arg5;
+            __asm__ volatile("syscall" : "+a"(result) : "D"(first), "S"(second), "d"(third), "r"(fourth), "r"(fifth), "r"(sixth) : "rcx", "r11", "cc", "memory");
             return result;
         }
     }
@@ -104,6 +129,14 @@ namespace Zos::User::Runtime {
     bool UnmapView(void* base) noexcept {
         if (base == nullptr) return false;
         return Invoke1(ABI::NativeSystemCall::UnmapView, reinterpret_cast<Uint64>(base)) == 0;
+    }
+
+    bool SendMessage(Handle port, unsigned long long type, unsigned long long data0, unsigned long long data1, unsigned long long data2, unsigned long long data3) noexcept {
+        return Invoke6(ABI::NativeSystemCall::SendMessage, port.Value(), type, data0, data1, data2, data3) == 0;
+    }
+
+    bool ReceiveMessage(Handle port, ABI::IpcMessage& message) noexcept {
+        return Invoke2(ABI::NativeSystemCall::ReceiveMessage, port.Value(), reinterpret_cast<Uint64>(&message)) == 0;
     }
 
     [[noreturn]] void ExitProcess(int status) noexcept {

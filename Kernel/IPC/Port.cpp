@@ -1,0 +1,106 @@
+#include <Kernel/IPC/Port.hpp>
+
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
+#include <Kernel/Scheduling/Scheduler.hpp>
+#include <Kernel/Scheduling/Thread.hpp>
+
+namespace Zos::Kernel::IPC {
+    PortError Port::Initialize() noexcept {
+        if (m_Initialized) return PortError::AlreadyInitialized;
+        if (!InitializeObject(ObjectKind)) return PortError::ObjectInitializationFailed;
+
+        m_Head = 0;
+        m_Tail = 0;
+        m_Count = 0;
+
+        m_Initialized = true;
+        return PortError::Success;
+    }
+
+    PortError Port::Send(Memory::Uint64 sender_process_id, Memory::Uint64 type,
+        Memory::Uint64 data0, Memory::Uint64 data1, Memory::Uint64 data2, Memory::Uint64 data3,
+        Scheduling::Scheduler& scheduler) noexcept {
+        if (!m_Initialized) return PortError::NotInitialized;
+        
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
+        if (m_Count >= Capacity)
+            return PortError::QueueFull;
+
+        const Memory::Uint64 insertion_index = m_Tail;
+        m_Messages[insertion_index] = ABI::IpcMessage{
+            .SenderProcessId = sender_process_id,
+            .Type = type,
+            .Data = {
+                data0, data1, data2, data3
+            },
+        };
+
+        m_Tail = (m_Tail + 1) % Capacity;
+        m_Count++;
+
+        Scheduling::Thread* woken{};
+        const Synchronization::SynchronizationError wake_error = m_Receivers.WakeOne(scheduler, woken);
+        if (wake_error != Synchronization::SynchronizationError::Success) {
+            /*
+             * Interrupts remain disabled and no other execution can observe
+             * this publication on the current BSP. Roll the queue mutation
+             * back if the wait-queue handoff failed.
+             */
+            m_Tail = insertion_index;
+            m_Messages[insertion_index] = {};
+            if (m_Count == 0) return PortError::QueueCorrupted;
+            m_Count--;
+            return PortError::SchedulerFailure;
+        }
+        return PortError::Success;
+    }
+
+    PortError Port::Receive(Scheduling::Scheduler& scheduler, ABI::IpcMessage& output) noexcept {
+        if (!m_Initialized) return PortError::NotInitialized;
+
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
+        while (m_Count == 0) {
+            const Synchronization::SynchronizationError wait_error = m_Receivers.BlockCurrent(scheduler);
+            if (wait_error != Synchronization::SynchronizationError::Success) return PortError::SchedulerFailure;
+        }
+
+        if (m_Head >= Capacity || m_Count > Capacity)
+            return PortError::QueueCorrupted;
+
+        output = m_Messages[m_Head];
+        m_Messages[m_Head] = {};
+        m_Head = (m_Head + 1) % Capacity;
+        
+        m_Count--;
+        return PortError::Success;
+    }
+
+    bool Port::Validate() const noexcept {
+        if (!m_Initialized || !IsObjectInitialized() || Type() != ObjectKind ||
+            m_Head >= Capacity || m_Tail >= Capacity || m_Count > Capacity)
+            return false;
+
+        if (!m_Receivers.IsEmpty() && !m_Receivers.Validate()) return false;
+        if (m_Count == 0 && m_Head != m_Tail) return false;
+        if (m_Count == Capacity && m_Head != m_Tail) return false;
+        if (m_Count != 0 && m_Count != Capacity && m_Head == m_Tail)
+            return false;
+
+        return true;
+    }
+
+    const char* Port::Describe(PortError error) noexcept {
+        switch (error) {
+        case PortError::Success: return "success";
+        case PortError::AlreadyInitialized: return "IPC port is already initialized";
+        case PortError::NotInitialized: return "IPC port is not initialized";
+        case PortError::ObjectInitializationFailed: return "failed to initialize IPC port object identity";
+        case PortError::QueueFull: return "IPC port message queue is full";
+        case PortError::SchedulerFailure: return "IPC port failed to block or wake a receiver";
+        case PortError::QueueCorrupted: return "IPC port queue state is corrupt";
+        default: return "unknown IPC port error";
+        }
+    }
+}

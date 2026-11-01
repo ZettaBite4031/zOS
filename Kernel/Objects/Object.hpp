@@ -14,6 +14,7 @@ namespace Zos::Kernel::Objects {
         Mutex,
         Timer,
         Section,
+        Port
     };
 
     class HandleTable;

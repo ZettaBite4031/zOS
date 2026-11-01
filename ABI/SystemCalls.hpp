@@ -22,6 +22,9 @@ namespace Zos::ABI {
 
         MapSection = 12,
         UnmapView = 13,
+
+        SendMessage = 14,
+        ReceiveMessage = 15,
     };
 
     inline constexpr SystemCallNumber InvalidSystemCallResult{
