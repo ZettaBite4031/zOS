@@ -11,16 +11,14 @@ namespace Zos::Kernel::Processes {
 
     void Initialize(State& processes, Memory::State& memory) noexcept {
         /*
-         * Processes are the first permanent consumers of the object model.
-         * Verify its generic identity/reference/handle invariants before
-         * publishing the kernel process.
+         * Construct the kernel security subject first, then verify generic
+         * identity/reference/handle invariants through checked object opens.
          */
-        Objects::SelfTest::VerifyFoundation();
-
         const auto error = processes.KernelProcess.InitializeKernel(KernelProcessId, memory.KernelPageMap);
-
         if (error != ProcessInitializationError::Success)
             Diagnostics::Fatal("Process", Process::Describe(error));
+
+        Objects::SelfTest::VerifyFoundation(processes.KernelProcess);
 
         SelfTest::VerifyKernelProcess(processes.KernelProcess, memory.KernelPageMap);
     }

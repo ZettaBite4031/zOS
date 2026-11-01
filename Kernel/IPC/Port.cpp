@@ -1,4 +1,5 @@
 #include <Kernel/IPC/Port.hpp>
+#include <Kernel/Processes/Process.hpp>
 
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
 #include <Kernel/Scheduling/Scheduler.hpp>
@@ -17,23 +18,29 @@ namespace Zos::Kernel::IPC {
         return PortError::Success;
     }
 
-    PortError Port::Send(Memory::Uint64 sender_process_id, Memory::Uint64 type,
+    PortError Port::Send(const Processes::Process& sender, Memory::Uint64 type,
         Memory::Uint64 data0, Memory::Uint64 data1, Memory::Uint64 data2, Memory::Uint64 data3,
         Scheduling::Scheduler& scheduler) noexcept {
         if (!m_Initialized) return PortError::NotInitialized;
+        if (!sender.IsInitialized() || sender.State() != Processes::ProcessState::Active || !sender.SecurityToken().IsValid())
+            return PortError::InvalidSender;
         
         Architecture::AMD64::ScopedInterruptDisable guard{};
+
 
         if (m_Count >= Capacity)
             return PortError::QueueFull;
 
         const Memory::Uint64 insertion_index = m_Tail;
         m_Messages[insertion_index] = ABI::IpcMessage{
-            .SenderProcessId = sender_process_id,
+            .SenderProcessId = sender.Id(),
             .Type = type,
             .Data = {
                 data0, data1, data2, data3
             },
+            .SenderInstanceId = sender.SecurityToken().InstanceId(),
+            .SenderPrincipalKind = sender.SecurityToken().Identity().Kind,
+            .SenderPrincipalId = sender.SecurityToken().Identity().Id,
         };
 
         m_Tail = (m_Tail + 1) % Capacity;
@@ -106,6 +113,7 @@ namespace Zos::Kernel::IPC {
         case PortError::Success: return "success";
         case PortError::AlreadyInitialized: return "IPC port is already initialized";
         case PortError::NotInitialized: return "IPC port is not initialized";
+        case PortError::InvalidSender: return "IPC sender has no valid process identity";
         case PortError::ObjectInitializationFailed: return "failed to initialize IPC port object identity";
         case PortError::QueueEmpty: return "IPC port message queue is empty";
         case PortError::QueueFull: return "IPC port message queue is full";

@@ -117,11 +117,11 @@ namespace Zos::Kernel::Tests::Integration::SystemServices {
                 .BootstrapFlags = ABI::ServiceBootstrapFailureProbe,
             };
 
-            const Services::ServiceManagerError register_error = runtime.Services.Manager.Register(definition);
+            const Services::ServiceManagerError register_error = runtime.Services.Manager.Register(runtime.Processes.KernelProcess, definition);
             if (register_error != Services::ServiceManagerError::Success)
                 Diagnostics::Fatal("Service", Services::ServiceManager::Describe(register_error));
 
-            const Services::ServiceManagerError start_error = runtime.Services.Manager.Start(FailureProbeServiceId, runtime.Memory.Physical, runtime.Memory.Heap,
+            const Services::ServiceManagerError start_error = runtime.Services.Manager.Start(runtime.Processes.KernelProcess, FailureProbeServiceId, runtime.Memory.Physical, runtime.Memory.Heap,
                     runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap, runtime.Scheduling.BootstrapScheduler);
             if (start_error != Services::ServiceManagerError::Success)
                 Diagnostics::Fatal("Service", Services::ServiceManager::Describe(start_error));
@@ -160,7 +160,7 @@ namespace Zos::Kernel::Tests::Integration::SystemServices {
         Objects::Handle request_handle{};
         Objects::Handle reply_handle{};
 
-        const Services::ServiceManagerError grant_error = runtime.Services.Manager.GrantClientAccess(Services::SystemServiceId, g_Fixture.Client.ProcessObject(), request_handle, reply_handle);
+        const Services::ServiceManagerError grant_error = runtime.Services.Manager.GrantClientAccess(runtime.Processes.KernelProcess, Services::SystemServiceId, g_Fixture.Client.ProcessObject(), request_handle, reply_handle);
         if (grant_error != Services::ServiceManagerError::Success)
             Diagnostics::Fatal("Service", Services::ServiceManager::Describe(grant_error));
 
@@ -198,7 +198,7 @@ namespace Zos::Kernel::Tests::Integration::SystemServices {
         if (system_service == nullptr ||
             system_service->State() != Services::ServiceState::Running ||
             system_service->ProcessObject().State() != Processes::ProcessState::Active ||
-            runtime.Services.Manager.SupervisorPort().MessageCount() != 0 ||
+            runtime.Services.Manager.PendingSupervisorMessages() != 0 ||
             !runtime.Services.Manager.Validate())
             Diagnostics::Fatal("Service", "healthy service did not survive peer failure");
 

@@ -1,5 +1,6 @@
 #include <Kernel/Services/ServiceManager.hpp>
 
+#include <Kernel/Security/CapabilityAccess.hpp>
 #include <Kernel/Memory/UserCopy.hpp>
 
 namespace Zos::Kernel::Services {
@@ -12,13 +13,13 @@ namespace Zos::Kernel::Services {
 
     bool ServiceManager::DefinitionValid(const ServiceDefinition& definition) noexcept {
         return definition.Id != ABI::InvalidServiceId && definition.Name != nullptr && definition.Name[0] != '\0' &&
-            definition.Executable.IsValid() && definition.ProcessId != 0 && definition.ThreadId != 0;
+            definition.Executable.IsValid() && definition.ProcessId != 0 && definition.ThreadId != 0 &&
+            (definition.Startup == ServiceStartupPolicy::Manual || definition.Startup == ServiceStartupPolicy::Automatic) &&
+            (definition.BootstrapFlags & ~ABI::ServiceBootstrapFailureProbe) == 0 && definition.ClientPolicy.Validate(ServiceConnect);
     }
 
     ServiceManagerError ServiceManager::Initialize() noexcept {
         if (m_Initialized) return ServiceManagerError::AlreadyInitialized;
-        if (m_SupervisorPort.Initialize() != IPC::PortError::Success)
-            return ServiceManagerError::PortInitializationFailed;
 
         m_RegisteredCount = 0;
         m_Initialized = true;
@@ -33,7 +34,8 @@ namespace Zos::Kernel::Services {
         return nullptr;
     }
 
-    ServiceManagerError ServiceManager::Register(const ServiceDefinition& definition) noexcept {
+    ServiceManagerError ServiceManager::Register(const Processes::Process& authority, const ServiceDefinition& definition) noexcept {
+        if (!Security::CapabilityAccess::CanManageServices(authority)) return ServiceManagerError::AccessDenied;
         if (!m_Initialized) return ServiceManagerError::NotInitialized;
         if (!DefinitionValid(definition)) return ServiceManagerError::InvalidDefinition;
         for (Memory::Uint64 i = 0; i < Capacity; i++) {
@@ -53,7 +55,8 @@ namespace Zos::Kernel::Services {
             return ServiceManagerError::CapacityExceeded;
 
         record->m_Definition = definition;
-        if (record->m_RequestPort.Initialize() != IPC::PortError::Success ||
+        if (record->m_SupervisorPort.Initialize() != IPC::PortError::Success ||
+            record->m_RequestPort.Initialize() != IPC::PortError::Success ||
             record->m_ReplyPort.Initialize() != IPC::PortError::Success) {
             record->m_State = ServiceState::Failed;
 
@@ -98,8 +101,9 @@ namespace Zos::Kernel::Services {
         record.m_State = ServiceState::Failed;
     }
 
-    ServiceManagerError ServiceManager::Start(ABI::ServiceId id, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses,
+    ServiceManagerError ServiceManager::Start(const Processes::Process& authority, ABI::ServiceId id, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses,
         Architecture::AMD64::PageMap& kernel_page_map, Scheduling::Scheduler& scheduler) noexcept {
+        if (!Security::CapabilityAccess::CanManageServices(authority)) return ServiceManagerError::AccessDenied;
         if (!m_Initialized) return ServiceManagerError::NotInitialized;
 
         ServiceRecord* record = Find(id);
@@ -117,7 +121,7 @@ namespace Zos::Kernel::Services {
         };
 
         const Processes::UserProcessLaunchError prepare_error = record->m_Instance.Prepare(record->m_Definition.ProcessId, record->m_Definition.ThreadId, record->m_Definition.Executable, 
-            options, KernelStackPages, physical_memory, heap, kernel_addresses, kernel_page_map);
+            options, KernelStackPages, physical_memory, heap, kernel_addresses, kernel_page_map, record->Id(), &authority);
         
         if (prepare_error != Processes::UserProcessLaunchError::Success) {
             RecordStartupFailure(*record);
@@ -130,9 +134,9 @@ namespace Zos::Kernel::Services {
         Objects::Handle request_handle{};
         Objects::Handle reply_handle{};
 
-        if (process.Handles().Open(m_SupervisorPort, IPC::PortSend, supervisor_handle) != Objects::HandleError::Success ||
-            process.Handles().Open(record->m_RequestPort, IPC::PortReceive, request_handle) != Objects::HandleError::Success ||
-            process.Handles().Open(record->m_ReplyPort, IPC::PortSend, reply_handle) != Objects::HandleError::Success) {
+        if (Security::CapabilityAccess::ProvisionInitial(authority, process, record->m_SupervisorPort, IPC::PortSend, supervisor_handle) != Objects::HandleError::Success ||
+            Security::CapabilityAccess::ProvisionInitial(authority, process, record->m_RequestPort, IPC::PortReceive, request_handle) != Objects::HandleError::Success ||
+            Security::CapabilityAccess::ProvisionInitial(authority, process, record->m_ReplyPort, IPC::PortSend, reply_handle) != Objects::HandleError::Success) {
             (void)process.Handles().CloseAll();
             RecordStartupFailure(*record);
             return ServiceManagerError::HandleGrantFailed;
@@ -163,8 +167,9 @@ namespace Zos::Kernel::Services {
         return ServiceManagerError::Success;
     }
 
-    ServiceManagerError ServiceManager::StartAutomatic(Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses,
+    ServiceManagerError ServiceManager::StartAutomatic(const Processes::Process& authority, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses,
         Architecture::AMD64::PageMap& kernel_page_map, Scheduling::Scheduler& scheduler) noexcept {
+        if (!Security::CapabilityAccess::CanManageServices(authority)) return ServiceManagerError::AccessDenied;
         if (!m_Initialized) return ServiceManagerError::NotInitialized;
 
         for (Memory::Uint64 i = 0; i < Capacity; i++) {
@@ -172,7 +177,7 @@ namespace Zos::Kernel::Services {
             if (record.m_State != ServiceState::Registered ||
                 record.m_Definition.Startup != ServiceStartupPolicy::Automatic) continue;
 
-            const ServiceManagerError error = Start(record.m_Definition.Id, physical_memory, heap, kernel_addresses, kernel_page_map, scheduler);
+            const ServiceManagerError error = Start(authority, record.m_Definition.Id, physical_memory, heap, kernel_addresses, kernel_page_map, scheduler);
             if (error != ServiceManagerError::Success) return error;
         }
         return ServiceManagerError::Success;
@@ -186,7 +191,9 @@ namespace Zos::Kernel::Services {
         ServiceRecord* record = Find(id);
         if (record == nullptr || record->m_State != ServiceState::Starting ||
             !record->m_Instance.ProcessObject().IsInitialized() ||
-            message.SenderProcessId != record->m_Instance.ProcessObject().Id())
+            message.SenderProcessId != record->m_Instance.ProcessObject().Id() ||
+            message.SenderInstanceId != record->m_Instance.ProcessObject().SecurityToken().InstanceId() ||
+            message.SenderPrincipalKind != Security::PrincipalKind::Service || message.SenderPrincipalId != record->Id())
             return ServiceManagerError::InvalidSupervisorMessage;
 
         record->m_ReadyObserved = true;
@@ -225,23 +232,22 @@ namespace Zos::Kernel::Services {
 
     ServiceManagerError ServiceManager::Poll() noexcept {
         if (!m_Initialized) return ServiceManagerError::NotInitialized;
-        for (;;) {
-            ABI::IpcMessage message{};
-            const IPC::PortError receive_error = m_SupervisorPort.TryReceive(message);
-            if (receive_error == IPC::PortError::QueueEmpty) break;
-            if (receive_error != IPC::PortError::Success) 
-                return ServiceManagerError::SupervisorQueueFailure;
-
-            const ServiceManagerError message_error = ProcessSupervisorMessage(message);
-
-            /*
-             * A malformed control message is a service protocol failure, not
-             * permission to crash the kernel. Ignore it here; a service that
-             * never sends a valid READY message remains Starting and will be
-             * caught by startup timeout or later process-failure supervision.
-             */
-            if (message_error == ServiceManagerError::InvalidSupervisorMessage) continue;
-            if (message_error != ServiceManagerError::Success) return message_error;
+        // Each service has its own bounded control queue. A flooding service
+        // cannot consume a peer's READY capacity. Work per poll is <= 8 * 16.
+        for (Memory::Uint64 slot = 0; slot < Capacity; ++slot) {
+            ServiceRecord& source = m_Records[slot];
+            if (source.m_State == ServiceState::Empty) continue;
+            for (Memory::Uint64 work = 0; work < IPC::Port::Capacity; ++work) {
+                ABI::IpcMessage message{};
+                const IPC::PortError receive_error = source.m_SupervisorPort.TryReceive(message);
+                if (receive_error == IPC::PortError::QueueEmpty) break;
+                if (receive_error != IPC::PortError::Success) return ServiceManagerError::SupervisorQueueFailure;
+                // Port provenance and stamped identity must agree, even if a
+                // compromised service names a peer in its payload.
+                if (message.Data[0] != source.Id()) continue;
+                const auto error = ProcessSupervisorMessage(message);
+                if (error != ServiceManagerError::Success && error != ServiceManagerError::InvalidSupervisorMessage) return error;
+            }
         }
 
         for (Memory::Uint64 i = 0; i < Capacity; i++) {
@@ -254,7 +260,8 @@ namespace Zos::Kernel::Services {
         return ServiceManagerError::Success;
     }
 
-    ServiceManagerError ServiceManager::GrantClientAccess(ABI::ServiceId id, Processes::Process& client, Objects::Handle& request, Objects::Handle& reply) noexcept {
+    ServiceManagerError ServiceManager::GrantClientAccess(const Processes::Process& authority, ABI::ServiceId id, Processes::Process& client, Objects::Handle& request, Objects::Handle& reply) noexcept {
+        if (!Security::CapabilityAccess::CanManageServices(authority)) return ServiceManagerError::AccessDenied;
         if (!m_Initialized) return ServiceManagerError::NotInitialized;
         if (request.IsValid() || reply.IsValid())
             return ServiceManagerError::OutputBusy;
@@ -267,20 +274,35 @@ namespace Zos::Kernel::Services {
             client.State() != Processes::ProcessState::Active)
             return ServiceManagerError::InvalidState;
 
-        if (client.Handles().Open(record->m_RequestPort, IPC::PortSend, request) != Objects::HandleError::Success)
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (Security::AccessCheck(client.SecurityToken(), record->m_Definition.ClientPolicy, ServiceConnect, ServiceConnect) != Security::AccessDecision::Granted ||
+            !client.InitialCapabilitiesOpen()) return ServiceManagerError::AccessDenied;
+        if (record->m_ClientInstanceId != 0) return ServiceManagerError::ClientAlreadyBound;
+
+        if (Security::CapabilityAccess::ProvisionInitial(authority, client, record->m_RequestPort, IPC::PortSend, request) != Objects::HandleError::Success)
             return ServiceManagerError::HandleGrantFailed;
 
-        if (client.Handles().Open(record->m_ReplyPort, IPC::PortReceive, reply) != Objects::HandleError::Success) {
+        if (Security::CapabilityAccess::ProvisionInitial(authority, client, record->m_ReplyPort, IPC::PortReceive, reply) != Objects::HandleError::Success) {
             (void)client.Handles().Close(request);
             request = {};
             return ServiceManagerError::HandleGrantFailed;
         }
 
+        // Permanent binding: exit/close does not reassign queued replies.
+        record->m_ClientInstanceId = client.SecurityToken().InstanceId();
         return ServiceManagerError::Success;
     }
 
+    Memory::Uint64 ServiceManager::PendingSupervisorMessages() const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        Memory::Uint64 count{};
+        for (const auto& record : m_Records)
+            if (record.m_State != ServiceState::Empty) count += record.m_SupervisorPort.MessageCount();
+        return count;
+    }
+
     bool ServiceManager::Validate() const noexcept {
-        if (!m_Initialized || !m_SupervisorPort.Validate() || m_RegisteredCount > Capacity)
+        if (!m_Initialized || m_RegisteredCount > Capacity)
             return false;
 
         Memory::Uint64 count{};
@@ -290,7 +312,7 @@ namespace Zos::Kernel::Services {
                 continue;
 
             ++count;
-            if (!DefinitionValid(record.m_Definition) ||
+            if (!DefinitionValid(record.m_Definition) || !record.m_SupervisorPort.Validate() ||
                 !record.m_RequestPort.Validate() ||
                 !record.m_ReplyPort.Validate())
                 return false;
@@ -324,6 +346,8 @@ namespace Zos::Kernel::Services {
         case ServiceManagerError::SupervisorQueueFailure: return "service supervisor port is corrupt";
         case ServiceManagerError::InvalidSupervisorMessage: return "service supervisor received an invalid message";
         case ServiceManagerError::OutputBusy: return "service client handle output is already occupied";
+        case ServiceManagerError::AccessDenied: return "service operation is not authorized";
+        case ServiceManagerError::ClientAlreadyBound: return "service instance already has its exclusive client";
         default: return "unknown service manager error";
         }
     }

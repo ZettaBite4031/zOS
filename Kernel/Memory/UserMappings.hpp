@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ABI/Memory.hpp>
+
 #include <Kernel/Architecture/AMD64/Paging.hpp>
 #include <Kernel/Memory/KernelHeap.hpp>
 #include <Kernel/Memory/Section.hpp>
@@ -24,10 +26,14 @@ namespace Zos::Kernel::Memory {
         VirtualReleaseFailed,
         MetadataReleaseFailed,
         RollbackFailed,
+        LimitExceeded,
     };
 
     class UserMappings final {
     public:
+        inline static constexpr Uint64 MaximumViews{ ABI::MaximumSectionViews };
+        inline static constexpr Uint64 MaximumMappedPages{ ABI::MaximumSectionMappedPages };
+
         constexpr UserMappings() noexcept = default;
 
         UserMappings(const UserMappings&) = delete;
@@ -43,6 +49,7 @@ namespace Zos::Kernel::Memory {
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] Uint64 ViewCount() const noexcept { return m_ViewCount; }
+        [[nodiscard]] Uint64 MappedPageCount() const noexcept { return m_MappedPages; }
         [[nodiscard]] const VirtualAddressAllocator& Addresses() const noexcept { return m_Addresses; }
 
         [[nodiscard]] bool Validate() const noexcept;
@@ -83,6 +90,7 @@ namespace Zos::Kernel::Memory {
         View* m_ViewHead{};
         View* m_ViewTail{};
         Uint64 m_ViewCount{};
+        Uint64 m_MappedPages{};
 
         bool m_Initialized{};
     };

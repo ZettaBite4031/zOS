@@ -52,13 +52,15 @@ namespace Zos::Kernel::Services {
             .ThreadId = SystemServiceThreadId,
             .Startup = ServiceStartupPolicy::Automatic,
             .BootstrapFlags = 0,
+            // This deliberately public probe accepts applications, one per instance.
+            .ClientPolicy = Security::SecurityDescriptor::ForKind(Security::PrincipalKind::Application, ServiceConnect),
         };
 
-        const ServiceManagerError register_error = runtime.Services.Manager.Register(system_service);
+        const ServiceManagerError register_error = runtime.Services.Manager.Register(runtime.Processes.KernelProcess, system_service);
         if (register_error != ServiceManagerError::Success)
             Diagnostics::Fatal("Service", ServiceManager::Describe(register_error));
 
-        const ServiceManagerError start_error = runtime.Services.Manager.StartAutomatic(runtime.Memory.Physical, runtime.Memory.Heap, runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap, runtime.Scheduling.BootstrapScheduler);
+        const ServiceManagerError start_error = runtime.Services.Manager.StartAutomatic(runtime.Processes.KernelProcess, runtime.Memory.Physical, runtime.Memory.Heap, runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap, runtime.Scheduling.BootstrapScheduler);
         if (start_error != ServiceManagerError::Success)
             Diagnostics::Fatal("Service", ServiceManager::Describe(start_error));
 

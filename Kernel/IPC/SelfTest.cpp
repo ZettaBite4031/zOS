@@ -12,19 +12,21 @@ namespace Zos::Kernel::IPC::SelfTest {
             Diagnostics::Fatal("IPC", "port self-test initialization failed");
 
         for (Memory::Uint64 index = 0; index < Port::Capacity; ++index) {
-            if (port.Send(100 + index, 0x1000 + index, index, index + 1, index + 2, index + 3, runtime.Scheduling.BootstrapScheduler) != PortError::Success)
+            if (port.Send(runtime.Processes.KernelProcess, 0x1000 + index, index, index + 1, index + 2, index + 3, runtime.Scheduling.BootstrapScheduler) != PortError::Success)
                 Diagnostics::Fatal("IPC", "port FIFO fill failed");
         }
 
         if (port.MessageCount() != Port::Capacity ||
-            port.Send(999, 0xFFFF, 0, 0, 0, 0, runtime.Scheduling.BootstrapScheduler) != PortError::QueueFull)
+            port.Send(runtime.Processes.KernelProcess, 0xFFFF, 0, 0, 0, 0, runtime.Scheduling.BootstrapScheduler) != PortError::QueueFull)
             Diagnostics::Fatal("IPC", "port bounded queue behavior failed");
 
         for (Memory::Uint64 index = 0; index < Port::Capacity; ++index) {
             ABI::IpcMessage message{};
 
             if (port.Receive(runtime.Scheduling.BootstrapScheduler, message) != PortError::Success ||
-                message.SenderProcessId != 100 + index || message.Type != 0x1000 + index || message.Data[0] != index ||
+                message.SenderProcessId != runtime.Processes.KernelProcess.Id() ||
+                message.SenderInstanceId != runtime.Processes.KernelProcess.SecurityToken().InstanceId() ||
+                message.SenderPrincipalKind != Security::PrincipalKind::Kernel || message.Type != 0x1000 + index || message.Data[0] != index ||
                 message.Data[1] != index + 1 || message.Data[2] != index + 2 || message.Data[3] != index + 3)
                 Diagnostics::Fatal("IPC", "port FIFO ordering failed");
         }

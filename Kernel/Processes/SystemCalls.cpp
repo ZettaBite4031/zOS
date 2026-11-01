@@ -1,4 +1,5 @@
 #include <Kernel/Processes/SystemCalls.hpp>
+#include <Kernel/Security/CapabilityAccess.hpp>
 
 #include <ABI/Handles.hpp>
 #include <ABI/SystemCalls.hpp>
@@ -15,7 +16,7 @@ namespace Zos::Kernel::Processes::SystemCalls {
     Memory::Uint64 OpenCurrentProcess(::Zos::Kernel::SystemCalls::Context& context) noexcept {
         Objects::Handle handle{};
 
-        const Objects::HandleError error = context.CurrentProcess.Handles().Open(context.CurrentProcess, ProcessQuery, handle );
+        const Objects::HandleError error = Security::CapabilityAccess::Open(context.CurrentProcess, context.CurrentProcess, ProcessQuery, handle );
 
         return error == Objects::HandleError::Success ? handle.Value() : ABI::InvalidHandleValue;
     }

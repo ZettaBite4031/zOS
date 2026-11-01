@@ -9,6 +9,10 @@ namespace Zos::Kernel::Processes {
 
 namespace Zos::Kernel::Executables {
     inline constexpr Memory::Uint64 MaximumStaticLoadSegments{ 8 };
+    inline constexpr Memory::Uint64 MaximumStaticProgramHeaders{ 64 };
+    inline constexpr Memory::Uint64 MaximumStaticUserImagePages{ 4096 };
+    inline constexpr Memory::Uint64 MaximumStaticUserStackPages{ 256 };
+    inline constexpr Memory::Uint64 MaximumStaticUserFileBytes{ 32 * 1024 * 1024 };
 
     enum class UserExecutableLoadError : Memory::Uint32 {
         Success,
@@ -35,6 +39,7 @@ namespace Zos::Kernel::Executables {
         DirectMapUnavailable,
         MappingFailed,
         RollbackFailed,
+        ResourceLimitExceeded,
     };
 
     struct UserExecutableLoadOptions final {

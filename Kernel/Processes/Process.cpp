@@ -1,17 +1,25 @@
 #include <Kernel/Processes/Process.hpp>
 
-#include <Kernel/Architecture/AMD64/ProcessorLocal.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Scheduling/Scheduler.hpp>
 #include <Kernel/Scheduling/Thread.hpp>
+#include <Kernel/Security/CapabilityAccess.hpp>
 
 namespace Zos::Kernel::Processes {
     ProcessInitializationError Process::InitializeKernel(ProcessId id, Architecture::AMD64::PageMap& kernel_page_map) noexcept {
-        if (m_Initialized || m_PageMap != nullptr) return ProcessInitializationError::AlreadyInitialized;
-        if (!kernel_page_map.IsInitialized() || !kernel_page_map.IsMetadataPromoted() || !kernel_page_map.IsActive())
+        if (m_Initialized || m_PageMap != nullptr) 
+            return ProcessInitializationError::AlreadyInitialized;
+
+        if (id != 0 || !kernel_page_map.IsInitialized() || !kernel_page_map.IsMetadataPromoted() || !kernel_page_map.IsActive())
             return ProcessInitializationError::InvalidDependency;
 
-        if (!InitializeObject(ObjectKind)) return ProcessInitializationError::ObjectInitializationFailed;
+        if (!InitializeObject(ObjectKind)) 
+            return ProcessInitializationError::ObjectInitializationFailed;
+        
+        m_SecurityToken = Security::Token::Kernel(Objects::Object::Id());
+        if (!SetSecurityPolicy(Security::SecurityDescriptor::ForPrincipal(m_SecurityToken.Identity(), ProcessQuery)))
+            return ProcessInitializationError::ObjectInitializationFailed;
+        
         if (m_Handles.Initialize() != Objects::HandleError::Success)
             return ProcessInitializationError::HandleTableInitializationFailed;
 
@@ -33,11 +41,13 @@ namespace Zos::Kernel::Processes {
         return ProcessInitializationError::Success;
     }
 
-    ProcessInitializationError Process::InitializeIsolated(ProcessId id, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, const Architecture::AMD64::PageMap& kernel_page_map) noexcept {
+    ProcessInitializationError Process::InitializeIsolated(ProcessId id, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap,
+        const Architecture::AMD64::PageMap& kernel_page_map, ABI::SecurityValue service_id, const Process* authority) noexcept {
         if (m_Initialized || m_PageMap != nullptr || m_OwnedPageMap.IsInitialized())
             return ProcessInitializationError::AlreadyInitialized;
 
-        if (!physical_memory.IsInitialized() || !physical_memory.IsMetadataAccessPromoted() || !heap.IsInitialized() ||
+        if (id == 0 || (service_id != 0 && (authority == nullptr || !Security::CapabilityAccess::CanManageServices(*authority))) ||
+            !physical_memory.IsInitialized() || !physical_memory.IsMetadataAccessPromoted() || !heap.IsInitialized() ||
             !kernel_page_map.IsInitialized() || !kernel_page_map.IsMetadataPromoted())
             return ProcessInitializationError::InvalidDependency;
 
@@ -52,7 +62,13 @@ namespace Zos::Kernel::Processes {
         if (!m_OwnedPageMap.Validate() || m_OwnedPageMap.RootTable() == kernel_page_map.RootTable())
             return ProcessInitializationError::KernelMappingInstallFailed;
 
-        if (!InitializeObject(ObjectKind)) return ProcessInitializationError::ObjectInitializationFailed;
+        if (!InitializeObject(ObjectKind)) 
+            return ProcessInitializationError::ObjectInitializationFailed;
+
+        m_SecurityToken = service_id == 0 ? Security::Token::Application(Objects::Object::Id()) : Security::Token::Service(service_id, Objects::Object::Id());
+        if (!m_SecurityToken.IsUserToken() || !SetSecurityPolicy(Security::SecurityDescriptor::ForPrincipal(m_SecurityToken.Identity(), ProcessQuery)))
+            return ProcessInitializationError::ObjectInitializationFailed;
+
         if (m_Handles.Initialize() != Objects::HandleError::Success)
             return ProcessInitializationError::HandleTableInitializationFailed;
 
@@ -64,6 +80,7 @@ namespace Zos::Kernel::Processes {
 
         m_PageMap = &m_OwnedPageMap;
         m_OwnsPageMap = true;
+        m_InitialCapabilitiesOpen = true;
 
         m_ThreadHead = nullptr;
         m_ThreadTail = nullptr;
@@ -75,6 +92,15 @@ namespace Zos::Kernel::Processes {
 
         Print();
         return ProcessInitializationError::Success;
+    }
+
+    bool Process::SealInitialCapabilities() noexcept {
+        if (!m_Initialized || !m_OwnsPageMap || m_State != ProcessState::Active || !m_SecurityToken.IsUserToken() ||
+            !m_InitialCapabilitiesOpen || m_ThreadCount != 1) 
+            return false;
+
+        m_InitialCapabilitiesOpen = false;
+        return true;
     }
 
     void Process::NotifyThreadTerminated(Scheduling::Thread& thread) noexcept {
@@ -258,6 +284,7 @@ namespace Zos::Kernel::Processes {
         case UserFaultKind::GeneralProtection: fault_name = "general protection"; break;
         case UserFaultKind::PageFault: fault_name = "page fault"; break;
         case UserFaultKind::InvalidSystemCallState: fault_name = "invalid syscall return state"; break;
+        case UserFaultKind::ProcessorException: fault_name = "processor exception"; break;
         }
 
         Diagnostics::Write("[zOS/User] Fatal user fault contained.\n");

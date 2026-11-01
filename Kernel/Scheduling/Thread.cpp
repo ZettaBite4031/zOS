@@ -12,10 +12,12 @@ namespace Zos::Kernel::Scheduling {
         if (m_Initialized || m_OwningProcess != nullptr || m_ProcessNext != nullptr || m_Stack != nullptr || m_OwnedStack.IsInitialized())
             return ThreadInitializationError::AlreadyInitialized;
 
-        if (!owning_process.IsInitialized() || owning_process.State() != Processes::ProcessState::Active || !current_stack.IsInitialized())
+        if (!owning_process.IsInitialized() || owning_process.OwnsAddressSpace() ||
+            owning_process.State() != Processes::ProcessState::Active || !current_stack.IsInitialized())
             return ThreadInitializationError::InvalidDependency;
 
-        if (!InitializeObject(ObjectKind))
+        if (!InitializeObject(ObjectKind) ||
+            !SetSecurityPolicy(Security::SecurityDescriptor::ForPrincipal(owning_process.SecurityToken().Identity(), ThreadQuery)))
             return ThreadInitializationError::ObjectInitializationFailed;
 
         m_Id = id;
@@ -46,6 +48,7 @@ namespace Zos::Kernel::Scheduling {
             return ThreadInitializationError::AlreadyInitialized;
 
         if (!owning_process.IsInitialized() || owning_process.State() != Processes::ProcessState::Active ||
+            (owning_process.OwnsAddressSpace() && (owning_process.ThreadCount() != 0 || !owning_process.InitialCapabilitiesOpen())) ||
             !physical_memory.IsInitialized() || !virtual_addresses.IsInitialized() ||
             !page_map.IsInitialized() || !page_map.IsActive())
             return ThreadInitializationError::InvalidDependency;
@@ -60,7 +63,8 @@ namespace Zos::Kernel::Scheduling {
         if (!Architecture::AMD64::PrepareThreadContext(m_Context, m_OwnedStack, &StartContext, this))
             return ThreadInitializationError::ContextInitializationFailed;
 
-        if (!InitializeObject(ObjectKind))
+        if (!InitializeObject(ObjectKind) ||
+            !SetSecurityPolicy(Security::SecurityDescriptor::ForPrincipal(owning_process.SecurityToken().Identity(), ThreadQuery)))
             return ThreadInitializationError::ObjectInitializationFailed;
 
         m_Id = id;
@@ -212,7 +216,8 @@ namespace Zos::Kernel::Scheduling {
         if (!m_Initialized) return ThreadUserModeError::NotInitialized;
         if (m_UserModeConfigured) return ThreadUserModeError::AlreadyConfigured;
         if (m_State != ThreadState::Ready) return ThreadUserModeError::InvalidState;
-        if (m_OwningProcess == nullptr || m_OwningProcess->AddressSpace() == nullptr)
+        if (m_OwningProcess == nullptr || m_OwningProcess->AddressSpace() == nullptr ||
+            !m_OwningProcess->SecurityToken().IsUserToken())
             return ThreadUserModeError::InvalidProcess;
 
         if (entry.IsNull() || stack_top.IsNull() ||
@@ -255,8 +260,10 @@ namespace Zos::Kernel::Scheduling {
     [[noreturn]] void Thread::EnterUserMode() noexcept {
         if (!m_Initialized || !m_UserModeConfigured || m_State != ThreadState::Running ||
             m_OwningProcess == nullptr || m_OwningProcess->AddressSpace() == nullptr ||
+            !m_OwningProcess->SecurityToken().IsUserToken() || m_OwningProcess->InitialCapabilitiesOpen() ||
             !m_OwningProcess->AddressSpace()->IsActive() || m_Stack == nullptr)
             Diagnostics::Fatal("Thread", "user-mode transition requested from invalid thread state");
+
 
         Architecture::AMD64::ProcessorLocal* processor = Architecture::AMD64::CurrentProcessor();
         if (processor == nullptr || processor->CurrentThread != this)

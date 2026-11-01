@@ -1,4 +1,5 @@
 #include <Kernel/Architecture/AMD64/Initialization.hpp>
+#include <Kernel/Architecture/AMD64/ContextSwitching.hpp>
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 
@@ -8,6 +9,10 @@ namespace Zos::Kernel::Architecture::AMD64 {
 
         if (cpu_error != CpuInitializationError::Success)
             Diagnostics::Fatal("CPU", CpuInfo::Describe(cpu_error));
+
+        if (!InitializeExecutionState())
+            Diagnostics::Fatal("CPU", "legacy extended-state ownership initialization failed");
+        Diagnostics::Write("[zOS/CPU] Eager x87/SSE ownership enabled; unowned extended features disabled.\n");
 
         const auto interrupt_error = architecture.Interrupts.Initialize(memory.Physical, memory.KernelAddresses,memory.KernelPageMap, architecture.Descriptors);
         if (interrupt_error != InterruptInitializationError::Success)

@@ -1,4 +1,5 @@
 #include <User/Runtime/Handles.hpp>
+#include <User/Runtime/Security.hpp>
 #include <User/Runtime/Process.hpp>
 #include <User/Runtime/Synchronization.hpp>
 #include <User/Runtime/Thread.hpp>
@@ -137,6 +138,10 @@ namespace Zos::User::Runtime {
 
     bool ReceiveMessage(Handle port, ABI::IpcMessage& message) noexcept {
         return Invoke2(ABI::NativeSystemCall::ReceiveMessage, port.Value(), reinterpret_cast<Uint64>(&message)) == 0;
+    }
+
+    bool QueryProcessSecurity(ABI::SecuritySnapshot& snapshot) noexcept {
+        return Invoke2(ABI::NativeSystemCall::QueryProcessSecurity, reinterpret_cast<Uint64>(&snapshot), sizeof(snapshot)) == 0;
     }
 
     [[noreturn]] void ExitProcess(int status) noexcept {

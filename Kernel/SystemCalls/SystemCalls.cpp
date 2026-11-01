@@ -1,5 +1,6 @@
 #include <Kernel/SystemCalls/SystemCalls.hpp>
 
+#include <Kernel/Security/SystemCalls.hpp>
 #include <Kernel/Memory/SystemCalls.hpp>
 #include <Kernel/Objects/SystemCalls.hpp>
 #include <Kernel/Processes/Process.hpp>
@@ -38,6 +39,8 @@ namespace Zos::Kernel::SystemCalls {
 
         case NativeSystemCall::SendMessage: return IPC::SystemCalls::SendMessage(context, request.Arguments[0], request.Arguments[1], request.Arguments[2], request.Arguments[3], request.Arguments[4], request.Arguments[5]);
         case NativeSystemCall::ReceiveMessage: return IPC::SystemCalls::ReceiveMessage(context, request.Arguments[0], request.Arguments[1]);
+
+        case NativeSystemCall::QueryProcessSecurity: return Security::SystemCalls::QueryProcessSecurity(context, request.Arguments[0], request.Arguments[1]);
 
         default: return InvalidSystemCallResult;
         }

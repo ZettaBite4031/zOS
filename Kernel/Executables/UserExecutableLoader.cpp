@@ -118,6 +118,9 @@ namespace Zos::Kernel::Executables {
         if (image_size < sizeof(ELF::Header))
             return UserExecutableLoadError::ImageTooSmall;
 
+        if (image_size > MaximumStaticUserFileBytes)
+            return UserExecutableLoadError::ResourceLimitExceeded;
+
         const auto* header = reinterpret_cast<const ELF::Header*>(image);
         const Uint8* identification = header->Identification;
 
@@ -146,6 +149,9 @@ namespace Zos::Kernel::Executables {
         if (header->ProgramHeaderCount == 0 || header->ProgramHeaderOffset > image_size)
             return UserExecutableLoadError::InvalidProgramHeaderTable;
 
+        if (header->ProgramHeaderCount > MaximumStaticProgramHeaders)
+            return UserExecutableLoadError::ResourceLimitExceeded;
+
         const Uint64 program_header_bytes = static_cast<Uint64>(header->ProgramHeaderCount) * sizeof(ELF::ProgramHeader);
         if (!RangeInside(header->ProgramHeaderOffset, program_header_bytes, image_size))
             return UserExecutableLoadError::InvalidProgramHeaderTable;
@@ -153,6 +159,7 @@ namespace Zos::Kernel::Executables {
         const auto* program_headers = reinterpret_cast<const ELF::ProgramHeader*>(image + header->ProgramHeaderOffset);
         SegmentPlan plans[MaximumStaticLoadSegments]{};
         Uint64 load_segment_count{};
+        Uint64 image_pages{};
         bool entry_is_executable{};
 
         for (Uint64 index = 0; index < header->ProgramHeaderCount; index++) {
@@ -200,6 +207,11 @@ namespace Zos::Kernel::Executables {
             if (page_count == 0)
                 return UserExecutableLoadError::InvalidSegment;
 
+            if (page_count > MaximumStaticUserImagePages - image_pages)
+                return UserExecutableLoadError::ResourceLimitExceeded;
+
+            image_pages += page_count;
+
             for (Uint64 previous = 0; previous < load_segment_count; previous++) {
                 const Uint64 previous_start = plans[previous].Virtual.Base.Value();
                 const Uint64 previous_end = previous_start + plans[previous].Virtual.SizeBytes();
@@ -236,9 +248,13 @@ namespace Zos::Kernel::Executables {
             options.StackBase.Value() < MinimumUserAddress + PageSize)
             return UserExecutableLoadError::InvalidStack;
 
+        if (options.StackPageCount > MaximumStaticUserStackPages)
+            return UserExecutableLoadError::ResourceLimitExceeded;
+
         Uint64 stack_size{};
         if (options.StackPageCount > MaximumValue / PageSize)
             return UserExecutableLoadError::InvalidStack;
+
         stack_size = options.StackPageCount * PageSize;
 
         Uint64 stack_end{};
@@ -419,6 +435,7 @@ namespace Zos::Kernel::Executables {
         case UserExecutableLoadError::DirectMapUnavailable: return "user executable backing is outside the kernel direct map";
         case UserExecutableLoadError::MappingFailed: return "failed to map user executable memory";
         case UserExecutableLoadError::RollbackFailed: return "user executable load failed and rollback could not restore a clean address space";
+        case UserExecutableLoadError::ResourceLimitExceeded: return "static user image exceeds its resource budget";
         default: return "unknown user executable load error";
         }
     }

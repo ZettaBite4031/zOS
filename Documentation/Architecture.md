@@ -83,13 +83,15 @@ The Step 19 regression executable verifies basic user startup, syscall round tri
 
 `Kernel/Initialization` owns initialization ordering. `Kernel/Tests` owns the tests themselves, and `Kernel/Tests/Fixtures` holds their long-lived objects separate from permanent subsystem state. This separation does not yet mean fixtures can be safely unloaded: their lifetimes must remain valid while scheduling or diagnostics could reference them.
 
-`Tools/SmokeTest.py` runs a noninteractive QEMU boot of a selected Debug/Release configuration and checks expected runtime and First City diagnostic milestones. It complements build-time ELF/PE verification. It does not prove general hardware compatibility, security, or sustained multiprocess stress stability.
+`Tools/SmokeTest.py` runs a noninteractive QEMU boot of a selected Debug/Release configuration and checks expected runtime, object, IPC, service, and security diagnostic milestones. It complements build-time ELF/PE verification. It does not prove general hardware compatibility, security, or sustained multiprocess stress stability.
 
-## Next: native object and handle model (Era III)
+## Native object, service, and security model (Era III)
 
-Step 21 will introduce typed kernel-owned objects and process-local validated handles, not expose raw kernel pointers to user programs. Important distinct concepts include object identity, reference lifetime, handle ownership, handle generation/stale-handle protection, type validation, and rights checks. An object can outlive a handle, and a terminated process's observable identity can outlive its execution resources.
+The object model uses typed kernel-owned objects and process-local validated handles instead of exposing raw kernel pointers to user programs. Important distinct concepts include object identity, reference lifetime, handle ownership, handle generation/stale-handle protection, type validation, and rights checks. An object can outlive a handle, and a terminated process's observable identity can outlive its execution resources.
 
-Subsequent planned Era III work introduces waitable synchronization objects, shared sections and mappings, IPC, supervised user-mode services, and identities/security enforcement. None of those facilities are implemented merely by completing First City.
+Steps 21–26 implement typed objects, process-local rights-bearing handles, waitable synchronization, shared sections, bounded IPC, supervised services, and immutable process identities. Checked opens and explicit pre-execution provisioning feed a private handle installer. Handle rights remain authoritative during use. Services have separate control queues and an exclusive client connection per instance.
+
+The [security contract](Security.md) specifies the hostile-userspace threat model, privilege rules, resource limits, eager legacy FP state isolation, and BSP concurrency assumptions. AVX/XSAVE-managed state and user FS/GS base writes remain disabled until fully owned. The next milestone is the native module loader (Step 27).
 
 ## Modules, drivers, and I/O (planned)
 

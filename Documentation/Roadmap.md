@@ -9,12 +9,14 @@ Era I:  Execution Foundation — complete (Steps 1–16)
 Era II: Native Userspace — complete (Steps 17–20)
 Inter-era architectural cleanup — complete
 Step 20 complete: First City
-Next: Step 21, Kernel Object and Handle Manager (Era III)
+Era III: Native Object and Service Model — complete (Steps 21–26)
+Step 26 complete: Process Security Foundation
+Next: Inter-era cleanup & Step 27, Native module loader (Era IV)
 ```
 
 Step numbers refer to **feature milestones**, not commits or file sets. Completion means the milestone's relevant behavior was exercised and verified. This does not imply production readiness, comprehensive hardware support, or full resource reclamation.
 
-## Era I — Execution foundation
+## Era I — Execution foundation ✅
 
 ### 1. MADT topology ✅
 - Discover processors, Local APICs, I/O APICs, and IRQ overrides.
@@ -65,7 +67,7 @@ Step numbers refer to **feature milestones**, not commits or file sets. Completi
 - Terminate a faulting user process/thread without halting the kernel.
 - Verify scheduling and the kernel continue after a deliberate user page fault.
 
-## Era II — Native userspace
+## Era II — Native userspace ✅
 
 ### 17. Native `SYSCALL` / `SYSRET` ✅
 - Establish the first intentional userspace-to-kernel ABI.
@@ -83,7 +85,7 @@ Step numbers refer to **feature milestones**, not commits or file sets. Completi
 - Run three independently loaded, isolated native ELF64 processes.
 - Verify distinct backing for identical user addresses; contain one fatal fault, record another program's normal exit, and prove a third continues under preemption.
 
-## Era III — Native object and service model
+## Era III — Native object and service model - CLEANUP PENDING
 
 ### 21. Kernel object and handle manager ✅
 - Represent kernel-owned resources as typed objects with explicit identity and reference lifetime.
@@ -105,13 +107,13 @@ Step numbers refer to **feature milestones**, not commits or file sets. Completi
 - Start and supervise privileged user-mode services.
 - Move policy out of the kernel where appropriate.
 
-### 26. Process security foundation <- NEXT
+### 26. Process security foundation ✅
 - Introduce identities, security tokens, privileges, and access checks.
 - Make the model usable by later files, devices, IPC, and services.
 
 ## Era IV — Modules, drivers, and hardware discovery
 
-### 27. Native module loader
+### 27. Native module loader <- NEXT
 - Add imports, exports, relocations, dependency resolution, and version metadata.
 - Establish reusable infrastructure for DLLs, drivers, and compatibility modules.
 

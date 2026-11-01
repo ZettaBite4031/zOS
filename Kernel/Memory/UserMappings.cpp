@@ -2,6 +2,7 @@
 
 #include <Kernel/Memory/Layout.hpp>
 #include <Kernel/Runtime/New.hpp>
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
 
 namespace Zos::Kernel::Memory {
     namespace {
@@ -32,6 +33,7 @@ namespace Zos::Kernel::Memory {
         m_ViewHead = nullptr;
         m_ViewTail = nullptr;
         m_ViewCount = 0;
+        m_MappedPages = 0;
 
         m_Initialized = true;
         return UserMappingError::Success;
@@ -59,6 +61,7 @@ namespace Zos::Kernel::Memory {
         else m_ViewHead = &view;
         m_ViewTail = &view;
         m_ViewCount++;
+        m_MappedPages += view.PageCount;
     }
 
     void UserMappings::RemoveView(View& view) noexcept {
@@ -69,6 +72,7 @@ namespace Zos::Kernel::Memory {
         view.Previous = nullptr;
         view.Next = nullptr;
         if (m_ViewCount != 0) m_ViewCount--;
+        m_MappedPages -= view.PageCount;
     }
 
     UserMappings::View* UserMappings::FindView(VirtualAddress base) noexcept {
@@ -120,6 +124,8 @@ namespace Zos::Kernel::Memory {
     }
 
     UserMappingError UserMappings::MapSection(Section& section, Uint64 section_page_offset, Uint64 page_count, PageAccess protection, VirtualAddress& output) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized || m_PageMap == nullptr || m_Heap == nullptr)
             return UserMappingError::NotInitialized;
         
@@ -132,6 +138,11 @@ namespace Zos::Kernel::Memory {
 
         if (!section.CanMap(protection))
             return UserMappingError::InvalidProtection;
+
+        // Bound user-controlled kernel metadata, page-table growth, and work.
+        // Refuse before allocating or retaining a section reference.
+        if (m_ViewCount >= MaximumViews || m_MappedPages > MaximumMappedPages || page_count > MaximumMappedPages - m_MappedPages)
+            return UserMappingError::LimitExceeded;
 
         View* view = AllocateView();
         if (view == nullptr)
@@ -184,6 +195,8 @@ namespace Zos::Kernel::Memory {
     }
 
     UserMappingError UserMappings::UnmapView(VirtualAddress base) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized || m_PageMap == nullptr || m_Heap == nullptr)
             return UserMappingError::NotInitialized;
         
@@ -194,7 +207,7 @@ namespace Zos::Kernel::Memory {
         if (view == nullptr)
             return UserMappingError::ViewNotFound;
 
-        if (!ViewMatchesPageMap(*view))
+        if (m_ViewCount == 0 || view->PageCount > m_MappedPages || !ViewMatchesPageMap(*view))
             return UserMappingError::CorruptView;
 
         Uint64 unmapped_pages{};
@@ -233,6 +246,8 @@ namespace Zos::Kernel::Memory {
     }
 
     bool UserMappings::Validate() const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized || m_PageMap == nullptr || m_Heap == nullptr || !m_PageMap->IsInitialized() || 
             !m_Heap->IsInitialized() || !m_Addresses.Validate()) return false;
 
@@ -268,6 +283,7 @@ namespace Zos::Kernel::Memory {
         case UserMappingError::VirtualReleaseFailed: return "failed to release mapped-view address space";
         case UserMappingError::MetadataReleaseFailed: return "failed to release mapped-view metadata";
         case UserMappingError::RollbackFailed: return "failed to roll back mapping initialization";
+        case UserMappingError::LimitExceeded: return "process section-view or mapped-page limit reached";
         default: return "unknown user mapping error";
         }
     }

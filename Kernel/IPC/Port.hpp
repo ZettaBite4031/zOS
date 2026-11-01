@@ -5,6 +5,8 @@
 #include <Kernel/Objects/Object.hpp>
 #include <Kernel/Synchronization/WaitQueue.hpp>
 
+namespace Zos::Kernel::Processes { class Process; }
+
 namespace Zos::Kernel::Scheduling {
     class Scheduler;
 }
@@ -18,6 +20,7 @@ namespace Zos::Kernel::IPC {
         Success,
         AlreadyInitialized,
         NotInitialized,
+        InvalidSender,
         ObjectInitializationFailed,
         QueueEmpty,
         QueueFull,
@@ -37,7 +40,7 @@ namespace Zos::Kernel::IPC {
 
         [[nodiscard]] PortError Initialize() noexcept;
 
-        [[nodiscard]] PortError Send(Memory::Uint64 sender_process_id, Memory::Uint64 type,
+        [[nodiscard]] PortError Send(const Processes::Process& sender, Memory::Uint64 type,
             Memory::Uint64 data0, Memory::Uint64 data1, Memory::Uint64 data2, Memory::Uint64 data3,
             Scheduling::Scheduler& scheduler) noexcept;
 

@@ -1,4 +1,5 @@
 #include <Kernel/Memory/UserCopy.hpp>
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
 
 #include <Kernel/Architecture/AMD64/Paging.hpp>
 #include <Kernel/Memory/Layout.hpp>
@@ -19,6 +20,8 @@ namespace Zos::Kernel::Memory {
     }
 
     UserCopyError ValidateUserWrite(const Processes::Process& process, VirtualAddress destination, Uint64 size) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!process.IsInitialized() || !process.OwnsAddressSpace() || process.AddressSpace() == nullptr)
             return UserCopyError::InvalidDependency;
 
@@ -50,6 +53,8 @@ namespace Zos::Kernel::Memory {
     }
 
     UserCopyError CopyToUser(const Processes::Process& process, VirtualAddress destination, const void* source, Uint64 size) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (source == nullptr) return UserCopyError::InvalidDependency;
 
         const UserCopyError validation = ValidateUserWrite(process, destination, size);
@@ -63,10 +68,10 @@ namespace Zos::Kernel::Memory {
         Uint64 remaining = size;
         Uint64 source_offset{};
 
-        while (remaining != 0) {
+         while (remaining != 0) {
             const auto translation = page_map.Translate(VirtualAddress(current));
             const VirtualAddress direct = Layout::DirectMapAddress(translation.Physical);
-            if (!translation.Mapped || direct.IsNull())
+            if (!translation.Mapped || !HasAccess(translation.Options.Access, PageAccess::User | PageAccess::Write) || direct.IsNull())
                 return UserCopyError::DirectMapUnavailable;
 
             const Uint64 page_offset = current & (PageSize - 1);

@@ -1,4 +1,5 @@
 #include <Kernel/Scheduling/Scheduler.hpp>
+#include <Kernel/Processes/Process.hpp>
 
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
@@ -21,6 +22,8 @@ namespace Zos::Kernel::Scheduling {
     }
 
     SchedulerRegistrationError Scheduler::RegisterThread(Thread& thread) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized || m_Processor == nullptr) return SchedulerRegistrationError::NotInitialized;
         if (!thread.IsInitialized() || thread.State() != ThreadState::Ready || !thread.HasContext() ||
             thread.m_WaitQueue != nullptr || thread.m_WaitNext != nullptr)
@@ -29,6 +32,11 @@ namespace Zos::Kernel::Scheduling {
         if (m_Processor->CurrentThread == &thread) return SchedulerRegistrationError::CurrentThread;
         if (thread.m_ReadyQueued || thread.m_ReadyNext != nullptr)
             return SchedulerRegistrationError::AlreadyQueued;
+
+        auto* process = thread.OwningProcess();
+        if (process == nullptr || (process->OwnsAddressSpace() &&
+            !process->SealInitialCapabilities()))
+            return SchedulerRegistrationError::InvalidThread;
 
         if (!EnqueueReady(thread))
             return SchedulerRegistrationError::AlreadyQueued;

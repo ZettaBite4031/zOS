@@ -27,7 +27,7 @@ zOS is experimental. The kernel now boots through UEFI, sets up its own physical
 
 ## Current milestone
 
-**Era II: Native Userspace is complete (Steps 1–20).** The inter-era architectural cleanup is complete. **Next: Step 21, Kernel Object and Handle Manager**, the first milestone of **Era III: Native Object and Service Model**.
+**Eras I–III are complete through Step 26: Process Security Foundation.** Native applications and services run with explicit identities and capabilities; see [the security contract](Documentation/Security.md). **Next: Step 27, Native module loader**, beginning **Era IV: Modules, drivers, and hardware discovery**.
 
 Implemented and verified in QEMU/OVMF:
 

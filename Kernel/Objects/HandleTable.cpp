@@ -14,18 +14,21 @@ namespace Zos::Kernel::Objects {
         return HandleError::Success;
     }
 
-    HandleError HandleTable::Open(Object& object, AccessMask rights, Handle& output) noexcept {
+    HandleError HandleTable::Install(Object& object, AccessMask rights, Handle& output) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized) return HandleError::NotInitialized;
         if (output.IsValid()) return HandleError::OutputBusy;
         if (!object.IsObjectInitialized()) return HandleError::InvalidObject;
-        if (rights == NoAccess) return HandleError::InvalidRights;
+        if (rights == NoAccess || (rights & ~object.ValidRights()) != 0) return HandleError::InvalidRights;
 
         for (Memory::Uint32 slot = 0; slot < Capacity; ++slot) {
             Entry& entry = m_Entries[slot];
-            if (entry.Occupied) continue;
+            if (entry.Occupied || entry.Generation == 0) continue;
             if (!object.AddReference())
                 return HandleError::ReferenceOverflow;
 
+            object.m_SecurityPolicyInstalled = true;
             entry.ObjectPointer = &object;
             entry.Rights = rights;
             entry.Occupied = true;
@@ -39,6 +42,8 @@ namespace Zos::Kernel::Objects {
     }
 
     HandleError HandleTable::Close(Handle handle) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized) return HandleError::NotInitialized;
 
         Entry* entry{};
@@ -68,6 +73,8 @@ namespace Zos::Kernel::Objects {
     }
 
     HandleError HandleTable::CloseAll() noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized) return HandleError::NotInitialized;
         if (!Validate()) return HandleError::InvalidObject;
 
@@ -89,6 +96,8 @@ namespace Zos::Kernel::Objects {
     }
 
     HandleError HandleTable::AcquireAny(Handle handle, AccessMask required_rights, ObjectReference<Object>& output) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized) return HandleError::NotInitialized;
         if (output) return HandleError::OutputBusy;
 
@@ -96,6 +105,9 @@ namespace Zos::Kernel::Objects {
         const HandleError resolve_error = Resolve(handle, entry);
         if (resolve_error != HandleError::Success)
             return resolve_error;
+
+        if (required_rights == NoAccess || (required_rights & ~entry->ObjectPointer->ValidRights()) != 0)
+            return HandleError::InvalidRights;
 
         if (!GrantsAccess(entry->Rights, required_rights))
             return HandleError::AccessDenied;
@@ -131,11 +143,13 @@ namespace Zos::Kernel::Objects {
     }
 
     void HandleTable::AdvanceGeneration(Entry& entry) noexcept {
+        // Zero permanently retires an exhausted slot; stale values never recur.
         ++entry.Generation;
-        if (entry.Generation == 0) entry.Generation = 1;
     }
 
     bool HandleTable::Validate() const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized) return false;
 
         Memory::Uint32 occupied{};
@@ -151,8 +165,9 @@ namespace Zos::Kernel::Objects {
             }
 
             ++occupied;
-            if (entry.ObjectPointer == nullptr || !entry.ObjectPointer->IsObjectInitialized() ||
-                entry.ObjectPointer->ReferenceCount() <= 1 || entry.Rights == NoAccess)
+            if (entry.Generation == 0 || entry.ObjectPointer == nullptr || !entry.ObjectPointer->IsObjectInitialized() ||
+                entry.ObjectPointer->ReferenceCount() <= 1 || entry.Rights == NoAccess ||
+                (entry.Rights & ~entry.ObjectPointer->ValidRights()) != 0)
                 return false;
         }
 

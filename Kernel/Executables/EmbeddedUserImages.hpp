@@ -18,4 +18,6 @@ namespace Zos::Kernel::Executables {
 
     [[nodiscard]] EmbeddedImage SystemServiceImage() noexcept;
     [[nodiscard]] EmbeddedImage ServiceClientImage() noexcept;
+    [[nodiscard]] EmbeddedImage SecurityProbeImage() noexcept;
+
 }

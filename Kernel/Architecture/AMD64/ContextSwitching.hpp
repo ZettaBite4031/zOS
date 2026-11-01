@@ -9,10 +9,11 @@ namespace Zos::Kernel::Architecture::AMD64 {
      * Cooperative kernel-thread context.
      *
      * SwitchThreadContext behaves like an ordinary SysV AMD64 function
-     * call from the compiler's point of view, so only the integer
-     * callee-saved register set and RSP belong here.
+     * call from the compiler's point of view. Integer caller-saved state lives
+     * in the interrupted/syscall frame; all legacy FP/SIMD state is saved
+     * eagerly because userspace can be preempted at any instruction.
      */
-    struct ThreadContext final {
+    struct alignas(16) ThreadContext final {
         Memory::Uint64 Rsp{};
         Memory::Uint64 Rbx{};
         Memory::Uint64 Rbp{};
@@ -20,6 +21,8 @@ namespace Zos::Kernel::Architecture::AMD64 {
         Memory::Uint64 R13{};
         Memory::Uint64 R14{};
         Memory::Uint64 R15{};
+        Memory::Uint64 AlignmentPadding{};
+        alignas(16) Memory::Uint8 FxState[512]{};
     };
 
     static_assert(__builtin_offsetof(ThreadContext, Rsp) == 0);
@@ -29,7 +32,13 @@ namespace Zos::Kernel::Architecture::AMD64 {
     static_assert(__builtin_offsetof(ThreadContext, R13) == 32);
     static_assert(__builtin_offsetof(ThreadContext, R14) == 40);
     static_assert(__builtin_offsetof(ThreadContext, R15) == 48);
-    static_assert(sizeof(ThreadContext) == 56);
+    static_assert(__builtin_offsetof(ThreadContext, FxState) == 64);
+    static_assert(sizeof(ThreadContext) == 576);
+    static_assert(alignof(ThreadContext) == 16);
+
+    // Own legacy extended state eagerly. Unowned extended/user CPU features
+    // remain disabled until their complete per-thread state is implemented.
+    [[nodiscard]] bool InitializeExecutionState() noexcept;
 
     /*
      * Creates the synthetic first-return frame for a never-run context.

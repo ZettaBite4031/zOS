@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ABI/Services.hpp>
+#include <Kernel/Security/Policy.hpp>
 
 #include <Kernel/Architecture/AMD64/Paging.hpp>
 #include <Kernel/Executables/ExecutableImageView.hpp>
@@ -15,6 +16,7 @@
 
 namespace Zos::Kernel::Services {
     inline constexpr ABI::ServiceId SystemServiceId{ 1 };
+    inline constexpr Objects::AccessMask ServiceConnect{ 1ULL << 0 };
 
     enum class ServiceStartupPolicy : Memory::Uint32 {
         Manual,
@@ -59,6 +61,7 @@ namespace Zos::Kernel::Services {
         ServiceStartupPolicy Startup{ ServiceStartupPolicy::Manual };
 
         Memory::Uint64 BootstrapFlags{};
+        Security::SecurityDescriptor ClientPolicy{};
     };
 
     enum class ServiceManagerError : Memory::Uint32 {
@@ -77,6 +80,8 @@ namespace Zos::Kernel::Services {
         SupervisorQueueFailure,
         InvalidSupervisorMessage,
         OutputBusy,
+        AccessDenied,
+        ClientAlreadyBound,
     };
 
     class ServiceManager;
@@ -92,11 +97,13 @@ namespace Zos::Kernel::Services {
         [[nodiscard]] const char* Name() const noexcept { return m_Definition.Name; }
         [[nodiscard]] ServiceState State() const noexcept { return m_State; }
         [[nodiscard]] ServiceStartupPolicy StartupPolicy() const noexcept { return m_Definition.Startup; }
+        [[nodiscard]] Memory::Uint64 ClientInstanceId() const noexcept { return m_ClientInstanceId; }
         [[nodiscard]] bool ReadyObserved() const noexcept { return m_ReadyObserved; }
         [[nodiscard]] const ServiceFailureRecord& Failure() const noexcept { return m_Failure; }
         [[nodiscard]] const Processes::Process& ProcessObject() const noexcept { return m_Instance.ProcessObject(); }
         [[nodiscard]] Processes::Process& ProcessObject() noexcept { return m_Instance.ProcessObject(); }
         [[nodiscard]] const Scheduling::Thread& MainThread() const noexcept { return m_Instance.MainThread(); }
+        [[nodiscard]] const IPC::Port& ControlPort() const noexcept { return m_SupervisorPort; }
         [[nodiscard]] const IPC::Port& RequestPort() const noexcept { return m_RequestPort; }
         [[nodiscard]] const IPC::Port& ReplyPort() const noexcept { return m_ReplyPort; }
 
@@ -108,9 +115,11 @@ namespace Zos::Kernel::Services {
 
         Processes::UserProcessInstance m_Instance{};
 
+        IPC::Port m_SupervisorPort{};
         IPC::Port m_RequestPort{};
         IPC::Port m_ReplyPort{};
 
+        Memory::Uint64 m_ClientInstanceId{};
         ServiceFailureRecord m_Failure{};
         bool m_ReadyObserved{};
     };
@@ -126,24 +135,24 @@ namespace Zos::Kernel::Services {
 
         [[nodiscard]] ServiceManagerError Initialize() noexcept;
 
-        [[nodiscard]] ServiceManagerError Register(const ServiceDefinition& definition) noexcept;
+        [[nodiscard]] ServiceManagerError Register(const Processes::Process& authority, const ServiceDefinition& definition) noexcept;
 
-        [[nodiscard]] ServiceManagerError Start(ABI::ServiceId id, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses,
+        [[nodiscard]] ServiceManagerError Start(const Processes::Process& authority, ABI::ServiceId id, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses,
             Architecture::AMD64::PageMap& kernel_page_map, Scheduling::Scheduler& scheduler) noexcept;
 
-        [[nodiscard]] ServiceManagerError StartAutomatic(Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses,
+        [[nodiscard]] ServiceManagerError StartAutomatic(const Processes::Process& authority, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses,
             Architecture::AMD64::PageMap& kernel_page_map, Scheduling::Scheduler& scheduler) noexcept;
 
         [[nodiscard]] ServiceManagerError Poll() noexcept;
 
-        [[nodiscard]] ServiceManagerError GrantClientAccess(ABI::ServiceId id, Processes::Process& client, Objects::Handle& request, Objects::Handle& reply) noexcept;
+        [[nodiscard]] ServiceManagerError GrantClientAccess(const Processes::Process& authority, ABI::ServiceId id, Processes::Process& client, Objects::Handle& request, Objects::Handle& reply) noexcept;
 
         [[nodiscard]] ServiceRecord* Find(ABI::ServiceId id) noexcept;
         [[nodiscard]] const ServiceRecord* Find(ABI::ServiceId id) const noexcept;
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] Memory::Uint64 RegisteredCount() const noexcept { return m_RegisteredCount; }
-        [[nodiscard]] const IPC::Port& SupervisorPort() const noexcept { return m_SupervisorPort; }
+        [[nodiscard]] Memory::Uint64 PendingSupervisorMessages() const noexcept;
 
         [[nodiscard]] bool Validate() const noexcept;
 
@@ -160,8 +169,6 @@ namespace Zos::Kernel::Services {
         void RecordProcessFailure(ServiceRecord& record) noexcept;
 
         ServiceRecord m_Records[Capacity]{};
-
-        IPC::Port m_SupervisorPort{};
 
         Memory::Uint64 m_RegisteredCount{};
         bool m_Initialized{};

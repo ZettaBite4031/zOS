@@ -82,6 +82,14 @@ service_client_program = SConscript(
         "user_runtime_objects": user_runtime_objects,
     },
 )
+security_probe_program = SConscript(
+    "User/SecurityProbe/SConscript",
+    exports={
+        "user_environment": user_environment,
+        "output_root": output_root,
+        "user_runtime_objects": user_runtime_objects,
+    },
+)
 kernel = SConscript(
     "Kernel/SConscript",
     exports={
@@ -95,6 +103,7 @@ kernel = SConscript(
         "ipc_test_program": ipc_test_program,
         "system_service_program": system_service_program,
         "service_client_program": service_client_program,
+        "security_probe_program": security_probe_program,
     },
 )
 
@@ -303,6 +312,11 @@ service_client_verification = host_environment.Command(
         "Verifying Step 25 service client ELF $SOURCE",
     ),
 )
+security_probe_verification = host_environment.Command(
+    target=f"{output_root}/Verification/SecurityProbe.stamp",
+    source=security_probe_program,
+    action=Action(VerifyUserProgram, "Verifying security probe ELF"),
+)
 
 staged_loader = host_environment.Command(
     target=f"{output_root}/ESP/EFI/BOOT/BOOTX64.EFI",
@@ -331,6 +345,7 @@ build_products = [
     ipc_test_verification,
     system_service_verification,
     service_client_verification,
+    security_probe_verification,
     staged_loader,
     staged_kernel,
 ]
@@ -348,6 +363,7 @@ Alias("verify", [
     ipc_test_verification,
     system_service_verification,
     service_client_verification,
+    security_probe_verification,
 ])
 
 Alias("debug-build", [*build_products, ovmf_variables])

@@ -1,5 +1,6 @@
 #include <Kernel/Tests/Integration/NativeIPC.hpp>
 
+#include <Kernel/Security/CapabilityAccess.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/EmbeddedUserImages.hpp>
 #include <Kernel/IPC/Port.hpp>
@@ -54,9 +55,9 @@ namespace Zos::Kernel::Tests::Integration::NativeIPC {
             return reinterpret_cast<volatile Contract::State*>(direct.Value());
         }
 
-        [[nodiscard]] Objects::Handle Grant(Processes::Process& process, Objects::Object& object, Objects::AccessMask rights) noexcept {
+        [[nodiscard]] Objects::Handle Grant(KernelRuntime& runtime, Processes::Process& process, Objects::Object& object, Objects::AccessMask rights) noexcept {
             Objects::Handle handle{};
-            if (process.Handles().Open(object, rights, handle) != Objects::HandleError::Success)
+            if (Security::CapabilityAccess::ProvisionInitial(runtime.Processes.KernelProcess, process, object, rights, handle) != Objects::HandleError::Success)
                 Diagnostics::Fatal("IPC", "failed to grant IPC test capability");
             return handle;
         }
@@ -137,13 +138,13 @@ namespace Zos::Kernel::Tests::Integration::NativeIPC {
         volatile Contract::State* client = TestState(g_Fixture.Client);
         volatile Contract::State* server = TestState(g_Fixture.Server);
 
-        client->SectionHandle = Grant(g_Fixture.Client.ProcessObject(), g_Fixture.Shared, SectionMapRead | SectionMapWrite).Value();
-        client->SendPortHandle = Grant(g_Fixture.Client.ProcessObject(), g_Fixture.RequestPort, IPC::PortSend).Value();
-        client->ReceivePortHandle = Grant(g_Fixture.Client.ProcessObject(), g_Fixture.ReplyPort, IPC::PortReceive).Value();
+        client->SectionHandle = Grant(runtime, g_Fixture.Client.ProcessObject(), g_Fixture.Shared, SectionMapRead | SectionMapWrite).Value();
+        client->SendPortHandle = Grant(runtime, g_Fixture.Client.ProcessObject(), g_Fixture.RequestPort, IPC::PortSend).Value();
+        client->ReceivePortHandle = Grant(runtime, g_Fixture.Client.ProcessObject(), g_Fixture.ReplyPort, IPC::PortReceive).Value();
 
-        server->SectionHandle = Grant(g_Fixture.Server.ProcessObject(), g_Fixture.Shared, SectionMapRead | SectionMapWrite).Value();
-        server->SendPortHandle = Grant(g_Fixture.Server.ProcessObject(), g_Fixture.ReplyPort, IPC::PortSend).Value();
-        server->ReceivePortHandle = Grant(g_Fixture.Server.ProcessObject(), g_Fixture.RequestPort, IPC::PortReceive).Value();
+        server->SectionHandle = Grant(runtime, g_Fixture.Server.ProcessObject(), g_Fixture.Shared, SectionMapRead | SectionMapWrite).Value();
+        server->SendPortHandle = Grant(runtime, g_Fixture.Server.ProcessObject(), g_Fixture.ReplyPort, IPC::PortSend).Value();
+        server->ReceivePortHandle = Grant(runtime, g_Fixture.Server.ProcessObject(), g_Fixture.RequestPort, IPC::PortReceive).Value();
 
         /*
          * Start the server first so ReceiveMessage() must actually block.

@@ -2,6 +2,9 @@
 
 #include <Kernel/Objects/Handle.hpp>
 #include <Kernel/Objects/Object.hpp>
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
+
+namespace Zos::Kernel::Security { class CapabilityAccess; }
 
 namespace Zos::Kernel::Objects {
     enum class HandleError : Memory::Uint32 {
@@ -29,14 +32,13 @@ namespace Zos::Kernel::Objects {
 
         [[nodiscard]] HandleError Initialize() noexcept;
 
-        [[nodiscard]] HandleError Open(Object& object, AccessMask rights, Handle& output) noexcept;
-
         [[nodiscard]] HandleError Close(Handle handle) noexcept;
 
         [[nodiscard]] HandleError CloseAll() noexcept;
 
         template<typename T>
         [[nodiscard]] HandleError Acquire(Handle handle, AccessMask required_rights, ObjectReference<T>& output) noexcept {
+            Architecture::AMD64::ScopedInterruptDisable guard{};
             if (!m_Initialized) return HandleError::NotInitialized;
             if (output) return HandleError::OutputBusy;
 
@@ -47,6 +49,9 @@ namespace Zos::Kernel::Objects {
 
             if (entry->ObjectPointer->Type() != T::ObjectKind)
                 return HandleError::WrongType;
+
+            if (required_rights == NoAccess || (required_rights & ~entry->ObjectPointer->ValidRights()) != 0)
+                return HandleError::InvalidRights;
 
             if (!GrantsAccess(entry->Rights, required_rights))
                 return HandleError::AccessDenied;
@@ -68,6 +73,10 @@ namespace Zos::Kernel::Objects {
         [[nodiscard]] static const char* Describe(HandleError error) noexcept;
 
     private:
+        friend class ::Zos::Kernel::Security::CapabilityAccess;
+
+        [[nodiscard]] HandleError Install(Object& object, AccessMask rights, Handle& output) noexcept;
+
         struct Entry final {
             Object* ObjectPointer{};
             AccessMask Rights{};

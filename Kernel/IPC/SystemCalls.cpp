@@ -17,7 +17,7 @@ namespace Zos::Kernel::IPC::SystemCalls {
         const Objects::HandleError handle_error = context.CurrentProcess.Handles().Acquire(Objects::Handle::FromValue(raw_handle), PortSend, port);
         if (handle_error != Objects::HandleError::Success) return ABI::InvalidSystemCallResult;
 
-        const PortError error = port->Send(context.CurrentProcess.Id(), type, data0, data1, data2, data3, context.CurrentScheduler);
+        const PortError error = port->Send(context.CurrentProcess, type, data0, data1, data2, data3, context.CurrentScheduler);
         return error == PortError::Success ? 0 : ABI::InvalidSystemCallResult;
     }
 

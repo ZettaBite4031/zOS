@@ -981,9 +981,22 @@ namespace Zos::Kernel::Architecture::AMD64 {
 
         const Uint64 physical_base = EntryAddress(leaf).Value();
         const Uint64 offset = PageOffset(virt_addr);
+
         result.Mapped = true;
         result.Physical = PhysicalAddress(physical_base + offset);
         result.Options = DecodeOptions(leaf);
+
+        // Hardware applies U/S and R/W at every level, and NX at any level.
+        // User-copy validation must observe effective permissions too.
+        const Entry conjunction = pml4[Pml4Index(virt_addr)] & pdpt[PdptIndex(virt_addr)] & pd[PdIndex(virt_addr)] & leaf;
+        const Entry disjunction = pml4[Pml4Index(virt_addr)] | pdpt[PdptIndex(virt_addr)] | pd[PdIndex(virt_addr)] | leaf;
+        Uint32 access = static_cast<Uint32>(result.Options.Access);
+
+        if ((conjunction & Writable) == 0) access &= ~static_cast<Uint32>(PageAccess::Write);
+        if ((conjunction & User) == 0) access &= ~static_cast<Uint32>(PageAccess::User);
+        if ((disjunction & NoExecute) != 0) access &= ~static_cast<Uint32>(PageAccess::Execute);
+        
+        result.Options.Access = static_cast<PageAccess>(access);
         return result;
     }
 

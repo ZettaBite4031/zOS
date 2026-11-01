@@ -6,7 +6,7 @@
 
 namespace Zos::Kernel::Processes {
     UserProcessLaunchError UserProcessInstance::Prepare(ProcessId process_id, Scheduling::ThreadId thread_id, const Executables::ExecutableImageView& executable, const Executables::UserExecutableLoadOptions& load_options,
-        Memory::Uint64 kernel_stack_pages, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map) noexcept {
+        Memory::Uint64 kernel_stack_pages, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map, ABI::SecurityValue service_id, const Process* authority) noexcept {
         if (m_State != UserProcessLaunchState::Empty || m_Process.IsInitialized() || m_Thread.IsInitialized() || m_Image.IsLoaded())
             return UserProcessLaunchError::AlreadyLaunched;
 
@@ -14,8 +14,8 @@ namespace Zos::Kernel::Processes {
             !kernel_addresses.IsInitialized() || !kernel_page_map.IsInitialized() || !kernel_page_map.IsActive() || !heap.IsInitialized())
             return UserProcessLaunchError::InvalidDependency;
 
-        m_State = UserProcessLaunchState::Preparing;
-        const auto process_error = m_Process.InitializeIsolated(process_id, physical_memory, heap, kernel_page_map);
+         m_State = UserProcessLaunchState::Preparing;
+        const auto process_error = m_Process.InitializeIsolated(process_id, physical_memory, heap, kernel_page_map, service_id, authority);
         if (process_error != ProcessInitializationError::Success) {
             m_State = UserProcessLaunchState::Failed;
             return m_LastError = UserProcessLaunchError::ProcessInitializationFailed;
@@ -46,7 +46,7 @@ namespace Zos::Kernel::Processes {
 
     UserProcessLaunchError UserProcessInstance::Start(Scheduling::Scheduler& scheduler) noexcept {
         if (m_State != UserProcessLaunchState::Prepared || !m_Process.IsInitialized() || !m_Thread.IsInitialized() ||
-            !m_Image.IsLoaded() || !m_Thread.UserModeConfigured())
+            !m_Image.IsLoaded() || !m_Thread.UserModeConfigured() || !m_Process.SecurityToken().IsUserToken() || !m_Process.InitialCapabilitiesOpen())
             return UserProcessLaunchError::InvalidDependency;
 
         if (!scheduler.IsInitialized() || !scheduler.PreemptionEnabled() || !Architecture::AMD64::InterruptsEnabled())

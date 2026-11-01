@@ -6,9 +6,11 @@
 #include <Kernel/Objects/HandleTable.hpp>
 #include <Kernel/Objects/Object.hpp>
 #include <Kernel/UserFault.hpp>
+#include <Kernel/Security/Token.hpp>
 
 namespace Zos::Kernel::Scheduling {
     class Thread;
+    class Scheduler;
 }
 
 namespace Zos::Kernel::Processes {
@@ -68,12 +70,15 @@ namespace Zos::Kernel::Processes {
          * page map while required lower-half kernel mappings are reproduced
          * privately. User mappings therefore remain process-private.
          */
-        [[nodiscard]] ProcessInitializationError InitializeIsolated(ProcessId id, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, const Architecture::AMD64::PageMap& kernel_page_map) noexcept;
+        [[nodiscard]] ProcessInitializationError InitializeIsolated(ProcessId id, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap,
+            const Architecture::AMD64::PageMap& kernel_page_map, ABI::SecurityValue service_id = 0, const Process* authority = nullptr) noexcept;
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] ProcessId Id() const noexcept { return m_Id; }
         [[nodiscard]] ProcessState State() const noexcept { return m_State; }
         [[nodiscard]] Memory::Uint64 ThreadCount() const noexcept { return m_ThreadCount; }
+        [[nodiscard]] const Security::Token& SecurityToken() const noexcept { return m_SecurityToken; }
+        [[nodiscard]] bool InitialCapabilitiesOpen() const noexcept { return m_InitialCapabilitiesOpen; }
 
         [[nodiscard]] Architecture::AMD64::PageMap* AddressSpace() noexcept { return m_PageMap; }
         [[nodiscard]] const Architecture::AMD64::PageMap* AddressSpace() const noexcept { return m_PageMap; }
@@ -99,6 +104,9 @@ namespace Zos::Kernel::Processes {
 
     private:
         friend class ::Zos::Kernel::Scheduling::Thread;
+        friend class ::Zos::Kernel::Scheduling::Scheduler;
+
+        [[nodiscard]] bool SealInitialCapabilities() noexcept;
 
         void NotifyThreadTerminated(Scheduling::Thread& thread) noexcept;
         void AttachThread(Scheduling::Thread& thread) noexcept;
@@ -107,6 +115,8 @@ namespace Zos::Kernel::Processes {
         void Print() const noexcept;
 
         ProcessId m_Id{};
+        Security::Token m_SecurityToken{};
+        bool m_InitialCapabilitiesOpen{};
         ProcessState m_State{ ProcessState::Terminated };
 
         Architecture::AMD64::PageMap m_OwnedPageMap{};

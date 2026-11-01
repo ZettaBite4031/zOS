@@ -8,6 +8,7 @@ namespace Zos::Kernel {
         GeneralProtection,
         PageFault,
         InvalidSystemCallState,
+        ProcessorException,
     };
 
     enum class UserFaultAccess : Memory::Uint8 {
@@ -38,6 +39,7 @@ namespace Zos::Kernel {
         Memory::VirtualAddress Address{};
         Memory::VirtualAddress InstructionPointer{};
         Memory::Uint64 ArchitectureCode{};
+        Memory::Uint64 ArchitectureVector{};
 
         bool AddressValid{};
         bool ReservedBitViolation{};

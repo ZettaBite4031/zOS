@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Kernel/Memory/Memory.hpp>
+#include <Kernel/Security/Policy.hpp>
 
 namespace Zos::Kernel::Objects {
     using ObjectId = Memory::Uint64;
@@ -34,6 +35,10 @@ namespace Zos::Kernel::Objects {
         [[nodiscard]] ObjectId Id() const noexcept { return m_ObjectId; }
         [[nodiscard]] Memory::Uint64 ReferenceCount() const noexcept { return m_ReferenceCount; }
 
+        [[nodiscard]] AccessMask ValidRights() const noexcept;
+        [[nodiscard]] const Security::SecurityDescriptor& SecurityPolicy() const noexcept { return m_SecurityPolicy; }
+        [[nodiscard]] bool SetSecurityPolicy(const Security::SecurityDescriptor& policy) noexcept;
+
     protected:
         [[nodiscard]] bool InitializeObject(ObjectType type) noexcept;
 
@@ -49,6 +54,8 @@ namespace Zos::Kernel::Objects {
         ObjectId m_ObjectId{};
         Memory::Uint64 m_ReferenceCount{};
         ObjectType m_Type{ ObjectType::Invalid };
+        Security::SecurityDescriptor m_SecurityPolicy{};
+        bool m_SecurityPolicyInstalled{};
         bool m_ObjectInitialized{};
     };
 

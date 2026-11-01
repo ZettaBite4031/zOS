@@ -27,6 +27,7 @@ REQUIRED = (
     "[zOS/Section] Shared sections and mapped memory verified.",
     "[zOS/IPC] Native IPC model verified.",
     "[zOS/Service] Native system service model verified.",
+    "[zOS/Security] Process security foundation verified.",
 )
 
 
@@ -108,7 +109,7 @@ def main() -> int:
         )
         return 1
 
-    print("PASS: native runtime, First City, Step 21 handles, Step 22 waits, Step 23 sections, Step 24 IPC, Step 25 services, and permanent runtime reached")
+    print("PASS: native runtime, First City, Step 21 handles, Step 22 waits, Step 23 sections, Step 24 IPC, Step 25 services, Step 26 security, and permanent runtime reached")
     return 0
 
 

@@ -1,5 +1,6 @@
 #include <Kernel/Tests/Integration/WaitableObjects.hpp>
 
+#include <Kernel/Security/CapabilityAccess.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/EmbeddedUserImages.hpp>
 #include <Kernel/Kernel.hpp>
@@ -89,13 +90,13 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
                 Diagnostics::Fatal("Sync", Processes::UserProcessInstance::Describe(prepare_error));
 
             Objects::Handle primary_handle{};
-            if (instance.ProcessObject().Handles().Open(primary_object, primary_rights,primary_handle) != Objects::HandleError::Success)
+            if (Security::CapabilityAccess::ProvisionInitial(runtime.Processes.KernelProcess, instance.ProcessObject(), primary_object, primary_rights, primary_handle) != Objects::HandleError::Success)
                 Diagnostics::Fatal("Sync", "failed to grant primary synchronization handle");
 
             Objects::Handle secondary_handle{};
             if (secondary_object != nullptr) {
                 if (secondary_rights == Objects::NoAccess ||
-                    instance.ProcessObject().Handles().Open(*secondary_object, secondary_rights, secondary_handle) != Objects::HandleError::Success)
+                    Security::CapabilityAccess::ProvisionInitial(runtime.Processes.KernelProcess, instance.ProcessObject(), *secondary_object, secondary_rights, secondary_handle) != Objects::HandleError::Success)
                     Diagnostics::Fatal("Sync", "failed to grant secondary synchronization handle");
             }
 

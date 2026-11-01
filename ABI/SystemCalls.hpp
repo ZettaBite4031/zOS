@@ -25,6 +25,7 @@ namespace Zos::ABI {
 
         SendMessage = 14,
         ReceiveMessage = 15,
+        QueryProcessSecurity = 16,
     };
 
     inline constexpr SystemCallNumber InvalidSystemCallResult{

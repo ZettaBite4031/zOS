@@ -1,5 +1,6 @@
 #include <Kernel/Tests/Integration/SharedSections.hpp>
 
+#include <Kernel/Security/CapabilityAccess.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/EmbeddedUserImages.hpp>
 #include <Kernel/Kernel.hpp>
@@ -61,9 +62,9 @@ namespace Zos::Kernel::Tests::Integration::SharedSections {
             return reinterpret_cast<volatile Contract::State*>(direct.Value());
         }
 
-        [[nodiscard]] Objects::Handle Grant(Processes::Process& process, Objects::Object& object, Objects::AccessMask rights) noexcept {
+        [[nodiscard]] Objects::Handle Grant(KernelRuntime& runtime, Processes::Process& process, Objects::Object& object, Objects::AccessMask rights) noexcept {
             Objects::Handle handle{};
-            if (process.Handles().Open(object, rights, handle) != Objects::HandleError::Success)
+            if (Security::CapabilityAccess::ProvisionInitial(runtime.Processes.KernelProcess, process, object, rights, handle) != Objects::HandleError::Success)
                 Diagnostics::Fatal("Section", "failed to grant section-test handle");
             return handle;
         }
@@ -159,16 +160,16 @@ namespace Zos::Kernel::Tests::Integration::SharedSections {
         volatile Contract::State* consumer = TestState(g_Fixture.Consumer);
         volatile Contract::State* protection = TestState(g_Fixture.ProtectionProbe);
 
-        producer->SectionHandle = Grant(g_Fixture.Producer.ProcessObject(), g_Fixture.Shared, SectionMapRead | SectionMapWrite).Value();
-        producer->FirstEventHandle = Grant(g_Fixture.Producer.ProcessObject(), g_Fixture.DataReady, Synchronization::EventSignalRight).Value();
-        producer->SecondEventHandle = Grant(g_Fixture.Producer.ProcessObject(), g_Fixture.ReplyReady, Synchronization::WaitRight).Value();
+        producer->SectionHandle = Grant(runtime, g_Fixture.Producer.ProcessObject(), g_Fixture.Shared, SectionMapRead | SectionMapWrite).Value();
+        producer->FirstEventHandle = Grant(runtime, g_Fixture.Producer.ProcessObject(), g_Fixture.DataReady, Synchronization::EventSignalRight).Value();
+        producer->SecondEventHandle = Grant(runtime, g_Fixture.Producer.ProcessObject(), g_Fixture.ReplyReady, Synchronization::WaitRight).Value();
 
-        consumer->SectionHandle = Grant(g_Fixture.Consumer.ProcessObject(), g_Fixture.Shared, SectionMapRead | SectionMapWrite).Value();
-        consumer->FirstEventHandle = Grant(g_Fixture.Consumer.ProcessObject(), g_Fixture.DataReady, Synchronization::WaitRight).Value();
-        consumer->SecondEventHandle = Grant(g_Fixture.Consumer.ProcessObject(), g_Fixture.ReplyReady, Synchronization::EventSignalRight).Value();
-        consumer->ThirdEventHandle = Grant(g_Fixture.Consumer.ProcessObject(), g_Fixture.ExchangeGate, Synchronization::WaitRight).Value();
+        consumer->SectionHandle = Grant(runtime, g_Fixture.Consumer.ProcessObject(), g_Fixture.Shared, SectionMapRead | SectionMapWrite).Value();
+        consumer->FirstEventHandle = Grant(runtime, g_Fixture.Consumer.ProcessObject(), g_Fixture.DataReady, Synchronization::WaitRight).Value();
+        consumer->SecondEventHandle = Grant(runtime, g_Fixture.Consumer.ProcessObject(), g_Fixture.ReplyReady, Synchronization::EventSignalRight).Value();
+        consumer->ThirdEventHandle = Grant(runtime, g_Fixture.Consumer.ProcessObject(), g_Fixture.ExchangeGate, Synchronization::WaitRight).Value();
 
-        protection->SectionHandle = Grant(g_Fixture.ProtectionProbe.ProcessObject(), g_Fixture.Shared, SectionMapRead).Value();
+        protection->SectionHandle = Grant(runtime, g_Fixture.ProtectionProbe.ProcessObject(), g_Fixture.Shared, SectionMapRead).Value();
 
         /*
          * Consume the first dynamic address in the consumer so the shared
