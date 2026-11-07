@@ -9,7 +9,7 @@ extern "C" [[noreturn]] __attribute__((naked)) void TransferControl(Zos::Boot::U
 
         /*
          * Microsoft x64 ABI:
-         * 
+         *
          * RCX - entry point
          * RDX - stack top
          * R8 - BootEnvironment*
@@ -30,7 +30,7 @@ extern "C" [[noreturn]] __attribute__((naked)) void TransferControl(Zos::Boot::U
          "callq *%rcx\n\t"
 
          "1:\n\t"
-         "hlt:\n\t"
+         "hlt\n\t"
          "jmp 1b\n\t"
     );
 }
