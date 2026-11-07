@@ -19,13 +19,14 @@ namespace Zos::Kernel::Synchronization {
         LimitExceeded,
         SchedulerFailure,
         QueueCorrupted,
+        Abandoned,
     };
 
     /*
      * Intrusive FIFO of blocked threads.
      *
      * A Thread can belong to exactly one WaitQueue and cannot simultaneously
-     * reside in the scheduler Ready queue. All queue mutations are performed 
+     * reside in the scheduler Ready queue. All queue mutations are performed
      * with local interrupts masked; this is not an SMP lock.
      */
     class WaitQueue final {
@@ -43,7 +44,7 @@ namespace Zos::Kernel::Synchronization {
 
         [[nodiscard]] bool IsEmpty() const noexcept { return m_Count == 0; }
         [[nodiscard]] Memory::Uint64 Count() const noexcept { return m_Count; }
-        
+
         [[nodiscard]] bool Validate() const noexcept;
 
     private:

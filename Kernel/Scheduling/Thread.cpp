@@ -1,4 +1,5 @@
 #include <Kernel/Scheduling/Thread.hpp>
+#include <Kernel/Synchronization/Mutex.hpp>
 
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
 #include <Kernel/Architecture/AMD64/ProcessorLocal.hpp>
@@ -95,7 +96,7 @@ namespace Zos::Kernel::Scheduling {
             return ThreadSwitchError::InterruptsEnabled;
 
         Architecture::AMD64::ProcessorLocal* processor = Architecture::AMD64::CurrentProcessor();
-        if (processor == nullptr || processor->CurrentThread != this) 
+        if (processor == nullptr || processor->CurrentThread != this)
             return ThreadSwitchError::NotCurrentThread;
 
         if (m_State != ThreadState::Running)
@@ -152,7 +153,7 @@ namespace Zos::Kernel::Scheduling {
 
         Architecture::AMD64::SwitchThreadContext(&m_Context, &next.m_Context);
 
-        if (disposition == TransferDisposition::Terminated) 
+        if (disposition == TransferDisposition::Terminated)
             Diagnostics::Fatal("Thread", "terminated thread unexpectedly resumed");
 
         if (m_Stack == nullptr || Architecture::AMD64::CurrentKernelEntryStack() != m_Stack->Top())
@@ -176,6 +177,13 @@ namespace Zos::Kernel::Scheduling {
     void Thread::MarkTerminated() noexcept {
         if (!m_Initialized || m_State != ThreadState::Running || m_OwningProcess == nullptr)
             Diagnostics::Fatal("Thread", "invalid thread termination transition");
+
+        if (m_OwnedMutexHead != nullptr) {
+            auto* processor = Architecture::AMD64::CurrentProcessor();
+            if (processor == nullptr || processor->LocalScheduler == nullptr)
+                Diagnostics::Fatal("Mutex", "owner termination has no scheduler");
+            Synchronization::Mutex::AbandonOwned(*this, *processor->LocalScheduler);
+        }
 
         m_State = ThreadState::Terminated;
 

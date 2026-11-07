@@ -102,8 +102,15 @@ namespace Zos::User::Runtime {
         return Invoke1(ABI::NativeSystemCall::CloseHandle, handle.Value()) == 0;
     }
 
+    ABI::WaitStatus WaitForObjectStatus(Handle handle) noexcept {
+        const Uint64 result = Invoke1(ABI::NativeSystemCall::WaitForObject, handle.Value());
+        if (result == static_cast<Uint64>(ABI::WaitStatus::Satisfied)) return ABI::WaitStatus::Satisfied;
+        if (result == static_cast<Uint64>(ABI::WaitStatus::Abandoned)) return ABI::WaitStatus::Abandoned;
+        return ABI::WaitStatus::Failed;
+    }
+
     bool WaitForObject(Handle handle) noexcept {
-        return Invoke1(ABI::NativeSystemCall::WaitForObject, handle.Value()) == 0;
+        return WaitForObjectStatus(handle) == ABI::WaitStatus::Satisfied;
     }
 
     bool SignalEvent(Handle event) noexcept {

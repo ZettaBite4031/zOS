@@ -28,12 +28,22 @@ namespace Zos::Kernel::Synchronization {
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] const Scheduling::Thread* Owner() const noexcept { return m_Owner; }
         [[nodiscard]] Memory::Uint64 WaiterCount() const noexcept { return m_Waiters.Count(); }
+        [[nodiscard]] bool IsAbandoned() const noexcept { return m_Abandoned; }
 
         [[nodiscard]] bool Validate() const noexcept;
 
     private:
+        friend class ::Zos::Kernel::Scheduling::Thread;
+
+        void AttachOwner(Scheduling::Thread& owner) noexcept;
+        void DetachOwner() noexcept;
+        static void AbandonOwned(Scheduling::Thread& owner, Scheduling::Scheduler& scheduler) noexcept;
+
         WaitQueue m_Waiters{};
         Scheduling::Thread* m_Owner{};
+        Mutex* m_OwnerPrevious{};
+        Mutex* m_OwnerNext{};
+        bool m_Abandoned{};
         bool m_Initialized{};
     };
 }

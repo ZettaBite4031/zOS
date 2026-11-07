@@ -40,6 +40,14 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
         inline constexpr Scheduling::ThreadId MutexWaiterTid{ 13 };
         inline constexpr Scheduling::ThreadId TimerWaiterTid{ 14 };
 
+        struct AbandonmentFixture final {
+            Processes::UserProcessInstance Owner{};
+            Processes::UserProcessInstance Waiters[2]{};
+            Processes::UserProcessInstance LateWaiter{};
+            Synchronization::Mutex Mutexes[2]{};
+            Synchronization::Event Gate{};
+        };
+
         struct Fixture final {
             Processes::UserProcessInstance EventWaiter{};
             Processes::UserProcessInstance EventSignaler{};
@@ -54,6 +62,7 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
             Synchronization::Mutex Mutex{};
             Synchronization::Event MutexGate{};
             Synchronization::Timer Timer{};
+            AbandonmentFixture Abandonments[2]{};
         };
 
         constinit Fixture g_Fixture{};
@@ -269,6 +278,60 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
                 Diagnostics::Fatal("Mutex", "mutex ownership handoff did not complete");
         }
 
+        void VerifyAbandonment(KernelRuntime& runtime, bool fault) noexcept {
+            auto& fixture = g_Fixture.Abandonments[fault ? 1 : 0];
+            const Uint64 base = fault ? 44 : 40;
+            for (auto& mutex : fixture.Mutexes)
+                if (mutex.Initialize() != Synchronization::SynchronizationError::Success)
+                    Diagnostics::Fatal("Mutex", "abandonment mutex initialization failed");
+            if (fixture.Gate.Initialize(Synchronization::EventResetMode::Manual) != Synchronization::SynchronizationError::Success)
+                Diagnostics::Fatal("Mutex", "abandonment gate initialization failed");
+            PrepareProcess(runtime, fixture.Owner, base, base,
+                fault ? Contract::Role::MutexFaultOwner : Contract::Role::MutexExitOwner,
+                fixture.Mutexes[0], Synchronization::WaitRight | Synchronization::MutexReleaseRight,
+                &fixture.Mutexes[1], Synchronization::WaitRight | Synchronization::MutexReleaseRight);
+            Objects::Handle gate{};
+            if (Security::CapabilityAccess::ProvisionInitial(runtime.Processes.KernelProcess, fixture.Owner.ProcessObject(), fixture.Gate,
+                Synchronization::WaitRight, gate) != Objects::HandleError::Success)
+                Diagnostics::Fatal("Mutex", "abandonment gate provisioning failed");
+            auto* owner = TestState(fixture.Owner);
+            owner->TertiaryHandle = gate.Value();
+            StartProcess(runtime, fixture.Owner);
+            WaitUntilBlocked(runtime, fixture.Owner, *owner);
+            for (Uint64 i = 0; i < 2; ++i) {
+                PrepareProcess(runtime, fixture.Waiters[i], base + i + 1, base + i + 1, Contract::Role::AbandonedWaiter,
+                    fixture.Mutexes[i], Synchronization::WaitRight | Synchronization::MutexReleaseRight);
+                StartProcess(runtime, fixture.Waiters[i]);
+                WaitUntilBlocked(runtime, fixture.Waiters[i], *TestState(fixture.Waiters[i]));
+                if (fixture.Mutexes[i].Owner() != &fixture.Owner.MainThread() || fixture.Mutexes[i].WaiterCount() != 1 || !fixture.Mutexes[i].Validate())
+                    Diagnostics::Fatal("Mutex", "abandonment fixture lost ownership or waiters");
+            }
+            if (fixture.Gate.Signal(runtime.Scheduling.BootstrapScheduler) != Synchronization::SynchronizationError::Success)
+                Diagnostics::Fatal("Mutex", "abandonment owner gate failed");
+            WaitForTermination(runtime, fixture.Owner, &fixture.Waiters[0]);
+            WaitForTermination(runtime, fixture.Waiters[1]);
+            if (fault) {
+                if (!fixture.Owner.ProcessObject().FaultRecord().Valid || fixture.Owner.ProcessObject().ExitRecord().Valid ||
+                    fixture.Owner.MainThread().State() != Scheduling::ThreadState::Terminated)
+                    Diagnostics::Fatal("Mutex", "faulting mutex owner was not contained");
+            } else VerifyExited(fixture.Owner, *owner, base, true, false);
+            for (Uint64 i = 0; i < 2; ++i) {
+                auto* state = TestState(fixture.Waiters[i]);
+                VerifyExited(fixture.Waiters[i], *state, base + i + 1, false, false);
+                if (state->Abandoned != 1 || !fixture.Mutexes[i].IsAbandoned() || fixture.Mutexes[i].Owner() != nullptr ||
+                    fixture.Mutexes[i].WaiterCount() != 0 || !fixture.Mutexes[i].Validate() || fixture.Mutexes[i].ReferenceCount() != 1)
+                    Diagnostics::Fatal("Mutex", "owner death did not poison and drain its mutexes");
+            }
+            PrepareProcess(runtime, fixture.LateWaiter, base + 3, base + 3, Contract::Role::AbandonedWaiter,
+                fixture.Mutexes[0], Synchronization::WaitRight | Synchronization::MutexReleaseRight);
+            StartProcess(runtime, fixture.LateWaiter);
+            WaitForTermination(runtime, fixture.LateWaiter);
+            VerifyExited(fixture.LateWaiter, *TestState(fixture.LateWaiter), base + 3, false, false);
+            if (TestState(fixture.LateWaiter)->Abandoned != 1 || !fixture.Mutexes[0].Validate())
+                Diagnostics::Fatal("Mutex", "late waiter acquired an abandoned mutex");
+            Diagnostics::Write(fault ? "[zOS/Mutex] Faulting owner wakes waiters as abandoned.\n" : "[zOS/Mutex] Exiting owner wakes waiters as abandoned.\n");
+        }
+
         void VerifyTimer(KernelRuntime& runtime) noexcept {
             if (g_Fixture.Timer.Initialize() != Synchronization::SynchronizationError::Success)
                 Diagnostics::Fatal("Timer", "failed to initialize integration timer");
@@ -309,6 +372,9 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
 
         VerifyMutex(runtime);
         Diagnostics::Write("[zOS/Mutex] Blocking ownership transfer verified.\n");
+
+        VerifyAbandonment(runtime, false);
+        VerifyAbandonment(runtime, true);
 
         VerifyTimer(runtime);
         Diagnostics::Write("[zOS/Timer] Waitable timer expiration verified.\n");

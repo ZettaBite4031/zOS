@@ -55,6 +55,20 @@ int main() noexcept {
         g_State.Released = 1;
         break;
 
+    case Contract::Role::MutexExitOwner:
+    case Contract::Role::MutexFaultOwner:
+        if (!WaitForObject(primary) || !WaitForObject(secondary)) return 21;
+        g_State.Acquired = 1;
+        if (!WaitForObject(Handle{ g_State.TertiaryHandle })) return 22;
+        if (static_cast<Contract::Role>(g_State.RoleId) == Contract::Role::MutexFaultOwner) __builtin_trap();
+        break; // Deliberately exit with both mutexes owned.
+
+    case Contract::Role::AbandonedWaiter:
+        if (WaitForObjectStatus(primary) != Zos::ABI::WaitStatus::Abandoned) return 23;
+        if (WaitForObject(primary) || ReleaseMutex(primary)) return 24;
+        g_State.Abandoned = 1;
+        break;
+
     default: return 20;
     }
 

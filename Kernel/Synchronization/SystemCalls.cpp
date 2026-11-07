@@ -1,6 +1,7 @@
 #include <Kernel/Synchronization/SystemCalls.hpp>
 
 #include <ABI/SystemCalls.hpp>
+#include <ABI/Synchronization.hpp>
 #include <Kernel/Objects/Handle.hpp>
 #include <Kernel/Objects/HandleTable.hpp>
 #include <Kernel/Processes/Process.hpp>
@@ -23,13 +24,15 @@ namespace Zos::Kernel::Synchronization::SystemCalls {
         const Objects::HandleError handle_error = context.CurrentProcess.Handles().AcquireAny(Objects::Handle::FromValue(raw_handle), WaitRight, object);
         if (handle_error != Objects::HandleError::Success) return ABI::InvalidSystemCallResult;
 
+        SynchronizationError error{};
         switch (object->Type()) {
-        case Objects::ObjectType::Event: return Result(static_cast<Event&>(*object).Wait(context.CurrentScheduler));
-        case Objects::ObjectType::Semaphore: return Result(static_cast<Semaphore&>(*object).Wait(context.CurrentScheduler));
-        case Objects::ObjectType::Mutex: return Result(static_cast<Mutex&>(*object).Wait(context.CurrentScheduler));
-        case Objects::ObjectType::Timer: return Result(static_cast<Timer&>(*object).Wait(context.CurrentScheduler));
+        case Objects::ObjectType::Event: error = static_cast<Event&>(*object).Wait(context.CurrentScheduler); break;
+        case Objects::ObjectType::Semaphore: error = static_cast<Semaphore&>(*object).Wait(context.CurrentScheduler); break;
+        case Objects::ObjectType::Mutex: error = static_cast<Mutex&>(*object).Wait(context.CurrentScheduler); break;
+        case Objects::ObjectType::Timer: error = static_cast<Timer&>(*object).Wait(context.CurrentScheduler); break;
         default: return ABI::InvalidSystemCallResult;
         }
+        return error == SynchronizationError::Abandoned ? static_cast<Memory::Uint64>(ABI::WaitStatus::Abandoned) : Result(error);
     }
 
     Memory::Uint64 SignalEvent(::Zos::Kernel::SystemCalls::Context& context, Memory::Uint64 raw_handle) noexcept {

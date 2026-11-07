@@ -211,7 +211,7 @@ namespace Zos::Kernel::Tests::Integration::ProcessSecurity {
 
             const Services::ServiceDefinition definition{
                 .Id = PrivateServiceId, .Name = "SecurityPolicyProbe", .Executable = Executables::SystemServiceImage(),
-                .ProcessId = 0x1002, .ThreadId = 0x1002, .Startup = Services::ServiceStartupPolicy::Manual, .BootstrapFlags = 0, .ClientPolicy = policy,
+                .ProcessId = 0x1002, .ThreadId = 0x1002, .Startup = Services::ServiceStartupPolicy::Manual, .StartupData = 0, .ClientPolicy = policy,
             };
 
             Require(runtime.Services.Manager.Register(runtime.Processes.KernelProcess, definition) == Error::Success, "private service registration failed");

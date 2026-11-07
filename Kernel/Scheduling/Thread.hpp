@@ -12,6 +12,7 @@ namespace Zos::Kernel::Processes {
 
 namespace Zos::Kernel::Synchronization {
     class WaitQueue;
+    class Mutex;
 }
 
 namespace Zos::Kernel::Scheduling {
@@ -112,6 +113,7 @@ namespace Zos::Kernel::Scheduling {
         friend class Scheduler;
         friend class ::Zos::Kernel::Processes::Process;
         friend class ::Zos::Kernel::Synchronization::WaitQueue;
+        friend class ::Zos::Kernel::Synchronization::Mutex;
 
         enum class TransferDisposition : Memory::Uint8 {
             Ready,
@@ -143,6 +145,7 @@ namespace Zos::Kernel::Scheduling {
         Thread* m_ReadyNext{};
         Thread* m_WaitNext{};
         Synchronization::WaitQueue* m_WaitQueue{};
+        Synchronization::Mutex* m_OwnedMutexHead{};
 
         Memory::VirtualAddress m_UserEntry{};
         Memory::VirtualAddress m_UserStackTop{};

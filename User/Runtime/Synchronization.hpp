@@ -1,8 +1,12 @@
 #pragma once
 
 #include <User/Runtime/Handles.hpp>
+#include <ABI/Synchronization.hpp>
 
 namespace Zos::User::Runtime {
+    [[nodiscard]] ABI::WaitStatus WaitForObjectStatus(Handle handle) noexcept;
+
+    // Compatibility convenience: abandoned and failed waits both return false.
     [[nodiscard]] bool WaitForObject(Handle handle) noexcept;
 
     [[nodiscard]] bool SignalEvent(Handle event) noexcept;
