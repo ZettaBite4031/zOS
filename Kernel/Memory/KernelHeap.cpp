@@ -1,4 +1,5 @@
 #include <Kernel/Memory/KernelHeap.hpp>
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
 
 #include <Kernel/Architecture/AMD64/Paging.hpp>
 
@@ -103,6 +104,8 @@ namespace Zos::Kernel::Memory {
     }
 
     KernelHeapError KernelHeap::Initialize(PhysicalMemoryManager& physical_memory, VirtualAddressAllocator& virtual_addresses, Architecture::AMD64::PageMap& page_map) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (m_Initialized || m_ArenaReservation.IsValid())
             return KernelHeapError::AlreadyInitialized;
 
@@ -129,7 +132,7 @@ namespace Zos::Kernel::Memory {
         if (page_map.IsMapped(LowerGuard()) || page_map.IsMapped(UpperGuard())) {
             /*
              * The VAA handed us a range that the active page map says is
-             * already occupied. Returning it to the VAA would make that 
+             * already occupied. Returning it to the VAA would make that
              * disagreement worse, so preserve the reservation and fail hard.
              */
             return KernelHeapError::CorruptHeap;
@@ -184,20 +187,20 @@ namespace Zos::Kernel::Memory {
     KernelHeapError KernelHeap::CreateSegment(Uint64 minimum_payload_bytes, Uint64 alignment) noexcept {
         using Architecture::AMD64::MappingError;
 
-        if (m_PhysicalMemory == nullptr || m_PageMap == nullptr || m_ArenaSpan.IsEmpty()) 
+        if (m_PhysicalMemory == nullptr || m_PageMap == nullptr || m_ArenaSpan.IsEmpty())
             return KernelHeapError::InvalidDependency;
 
         Uint64 page_count = 0;
         Uint64 metadata_bytes = 0;
-        if (!ComputeSegmentLayout(minimum_payload_bytes, alignment, page_count, metadata_bytes)) 
+        if (!ComputeSegmentLayout(minimum_payload_bytes, alignment, page_count, metadata_bytes))
             return KernelHeapError::InvalidRequest;
 
         if (m_Statistics.CommittedPages > m_Statistics.ReservedPages ||
             page_count > m_Statistics.ReservedPages - m_Statistics.CommittedPages)
             return KernelHeapError::ArenaExhausted;
 
-        Uint64 committed_bytes = 0; 
-        if (!TryMultiply(m_Statistics.CommittedPages, PageSize, committed_bytes)) 
+        Uint64 committed_bytes = 0;
+        if (!TryMultiply(m_Statistics.CommittedPages, PageSize, committed_bytes))
             return KernelHeapError::CorruptHeap;
 
         const VirtualAddress segment_base = m_ArenaSpan.Base + committed_bytes;
@@ -220,18 +223,18 @@ namespace Zos::Kernel::Memory {
 
             const VirtualAddress virtual_address = segment_base + page * PageSize;
             if (m_PageMap->IsMapped(virtual_address)) {
-                if (m_PhysicalMemory->Release(backing) != PhysicalAllocationError::Success) 
+                if (m_PhysicalMemory->Release(backing) != PhysicalAllocationError::Success)
                     return KernelHeapError::RollbackFailed;
-                if (mapped_pages != 0 && !RollbackSegmentCreation(*segment, mapped_pages)) 
+                if (mapped_pages != 0 && !RollbackSegmentCreation(*segment, mapped_pages))
                     return KernelHeapError::RollbackFailed;
                 return KernelHeapError::CorruptHeap;
             }
 
             const MappingError mapping_error = m_PageMap->MapPage(virtual_address, backing.Base(), options);
             if (mapping_error != MappingError::Success) {
-                if (m_PhysicalMemory->Release(backing) != PhysicalAllocationError::Success) 
+                if (m_PhysicalMemory->Release(backing) != PhysicalAllocationError::Success)
                     return KernelHeapError::RollbackFailed;
-                if (mapped_pages != 0 && !RollbackSegmentCreation(*segment, mapped_pages)) 
+                if (mapped_pages != 0 && !RollbackSegmentCreation(*segment, mapped_pages))
                     return KernelHeapError::RollbackFailed;
                 return KernelHeapError::MappingFailed;
             }
@@ -264,12 +267,12 @@ namespace Zos::Kernel::Memory {
         }
 
         Uint64 segment_bytes = 0;
-        if (!TryMultiply(page_count, PageSize, segment_bytes) || 
+        if (!TryMultiply(page_count, PageSize, segment_bytes) ||
             metadata_bytes >= segment_bytes ||
             segment_bytes - metadata_bytes < MinimumBlockBytes()) {
             if (!RollbackSegmentCreation(*segment, mapped_pages))
                 return KernelHeapError::RollbackFailed;
-            return KernelHeapError::CorruptHeap;       
+            return KernelHeapError::CorruptHeap;
         }
 
         auto* first_block = reinterpret_cast<BlockHeader*>(segment_base.Value() + metadata_bytes);
@@ -312,10 +315,10 @@ namespace Zos::Kernel::Memory {
         if (block.Magic != BlockMagic || block.State != BlockFree || size == 0) return false;
 
         const Uint64 block_base = reinterpret_cast<Uint64>(&block);
-        
+
         Uint64 minimum_user = 0;
         if (!TryAdd(block_base, sizeof(BlockHeader), minimum_user) ||
-            !TryAdd(minimum_user, sizeof(AllocationPrefix), minimum_user)) 
+            !TryAdd(minimum_user, sizeof(AllocationPrefix), minimum_user))
             return false;
 
         Uint64 user_address = 0;
@@ -327,7 +330,7 @@ namespace Zos::Kernel::Memory {
         Uint64 consumed_end = 0;
         if (!TryAlignUp(allocation_end, BlockAlignment, consumed_end)) return false;
         if (consumed_end < block_base) return false;
-        
+
         const Uint64 consumed_bytes = consumed_end - block_base;
         if (consumed_bytes > block.TotalBytes) return false;
 
@@ -383,7 +386,7 @@ namespace Zos::Kernel::Memory {
     KernelHeap::BlockHeader* KernelHeap::CoalesceFreeBlock(BlockHeader& block) noexcept {
         BlockHeader* result = &block;
 
-        if (result->Next != nullptr && result->Next->State == BlockFree) 
+        if (result->Next != nullptr && result->Next->State == BlockFree)
             AbsorbNextBlock(*result);
         if (result->Previous != nullptr && result->Previous->State == BlockFree) {
             result = result->Previous;
@@ -410,10 +413,10 @@ namespace Zos::Kernel::Memory {
             !TryAdd(m_Statistics.RequestedBytes, size, next_requested_bytes) ||
             !TryAdd(m_Statistics.AllocationCount, 1, next_allocation_count))
             return KernelHeapError::CorruptHeap;
-        
+
         /*
          * All accounting checks are complete before the free-list structure
-         * is modified, so this operation cannot leave a half-split block on 
+         * is modified, so this operation cannot leave a half-split block on
          * an ordinary error return.
          */
         if (split && SplitBlock(block, placement.ConsumedBytes) == nullptr)
@@ -439,6 +442,8 @@ namespace Zos::Kernel::Memory {
     }
 
     KernelHeapError KernelHeap::Allocate(Uint64 size, void*& output, Uint64 alignment) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized) return KernelHeapError::NotInitialized;
         if (output != nullptr) return KernelHeapError::OutputAlreadyOwnsAllocation;
         if (size == 0 || !IsPowerOfTwo(alignment)) return KernelHeapError::InvalidRequest;
@@ -460,7 +465,7 @@ namespace Zos::Kernel::Memory {
 
         const KernelHeapError grow_error = CreateSegment(size, alignment);
         if (grow_error != KernelHeapError::Success) return grow_error;
-        if (m_SegmentTail == nullptr || m_SegmentTail->FirstBlock == nullptr) 
+        if (m_SegmentTail == nullptr || m_SegmentTail->FirstBlock == nullptr)
             return KernelHeapError::CorruptHeap;
 
         return AllocateFromBlock(*m_SegmentTail->FirstBlock, size, alignment, output);
@@ -495,6 +500,8 @@ namespace Zos::Kernel::Memory {
     }
 
     bool KernelHeap::Contains(const void* address) const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized || address == nullptr) return false;
         return FindSegmentContaining(reinterpret_cast<Uint64>(address)) != nullptr;
     }
@@ -507,7 +514,7 @@ namespace Zos::Kernel::Memory {
 
         const Uint64 address = reinterpret_cast<Uint64>(allocation);
         segment = FindSegmentContaining(address);
-        if (segment == nullptr || segment->Magic != SegmentMagic) 
+        if (segment == nullptr || segment->Magic != SegmentMagic)
             return KernelHeapError::InvalidPointer;
 
         Uint64 segment_bytes = 0;
@@ -533,13 +540,13 @@ namespace Zos::Kernel::Memory {
 
         block = prefix->Block;
         const Uint64 block_address = reinterpret_cast<Uint64>(block);
-        if (block_address < usable_base || 
+        if (block_address < usable_base ||
             block_address > segment_end - sizeof(BlockHeader) ||
             (block_address & (BlockAlignment - 1)) != 0 ||
             block->Magic != BlockMagic ||
             block->Segment != segment ||
             block->TotalBytes < sizeof(BlockHeader) ||
-            block->TotalBytes > segment_end - block_address) 
+            block->TotalBytes > segment_end - block_address)
             return KernelHeapError::InvalidPointer;
 
         if (block->Previous != nullptr) {
@@ -560,7 +567,7 @@ namespace Zos::Kernel::Memory {
             if (next_address <= block_address ||
                 block->Next->Magic != BlockMagic ||
                 block->Next->Segment != segment ||
-                block->Next->Previous != block || 
+                block->Next->Previous != block ||
                 block_address + block->TotalBytes != next_address)
                 return KernelHeapError::CorruptHeap;
         }
@@ -581,6 +588,8 @@ namespace Zos::Kernel::Memory {
     }
 
     KernelHeapError KernelHeap::Free(void* allocation) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized) return KernelHeapError::NotInitialized;
         if (allocation == nullptr) return KernelHeapError::Success;
 
@@ -615,6 +624,8 @@ namespace Zos::Kernel::Memory {
     }
 
     KernelHeapError KernelHeap::Reallocate(void* allocation, Uint64 new_size, void*& output) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized) return KernelHeapError::NotInitialized;
         if (output != nullptr) return KernelHeapError::OutputAlreadyOwnsAllocation;
         if (allocation == nullptr) {
@@ -738,6 +749,8 @@ namespace Zos::Kernel::Memory {
     }
 
     bool KernelHeap::Validate() const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         using Architecture::AMD64::TranslationResult;
         if (!m_Initialized || m_PhysicalMemory == nullptr || m_VirtualAddresses == nullptr || m_PageMap == nullptr ||
             !m_ArenaReservation.IsValid() || m_ArenaSpan.IsEmpty() ||

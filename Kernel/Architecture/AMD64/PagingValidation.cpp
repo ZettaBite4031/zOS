@@ -1,10 +1,13 @@
 #include <Kernel/Architecture/AMD64/Paging.hpp>
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
 
 namespace Zos::Kernel::Architecture::AMD64 {
     using namespace Memory;
     inline constexpr Uint64 MaximumValue{ ~Uint64{ 0 } };
 
     bool PageMap::Validate() const noexcept {
+        ScopedInterruptDisable guard{};
+
         if (!IsInitialized() || m_PhysicalMemory == nullptr || !m_PhysicalMemory->IsInitialized() || m_RootTable.IsNull() || !m_RootTable.IsPageAligned() ||
             (m_RootTable.Value() & ~AddressMask) != 0)
             return false;

@@ -1,5 +1,6 @@
 #include <Kernel/Architecture/AMD64/Paging.hpp>
 #include <Kernel/Architecture/AMD64/CPU.hpp>
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
 
 #include <Kernel/Runtime/New.hpp>
 
@@ -18,9 +19,8 @@ namespace Zos::Kernel::Architecture::AMD64 {
     inline constexpr Uint64 Cr0WriteProtect{ 1ULL << 16 };
     inline constexpr Uint64 Cr4PageGlobalEnable{ 1ULL << 7 };
     inline constexpr Uint64 Cr4FiveLevelPaging{ 1ULL << 12 };
-    inline constexpr Uint64 RflagsInterruptEnable{ 1ULL << 9 };
 
-    bool SupportsExecuteDisable() noexcept { 
+    bool SupportsExecuteDisable() noexcept {
         const CpuidResult extended_information = Cpuid(ExtendedCpuidBase);
         if (extended_information.Eax < ExtendedFeaturesLeaf) return false;
 
@@ -33,7 +33,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         __asm__ volatile(
             "mov %%cr0, %0"
             : "=r"(value)
-        ); 
+        );
         return value;
     }
 
@@ -113,9 +113,10 @@ namespace Zos::Kernel::Architecture::AMD64 {
     }
 
     PhysicalAddress PageMap::TablePage(Uint64 index) const noexcept {
+        ScopedInterruptDisable guard{};
         const TableRecord* record = m_TableRecords;
 
-        for (Uint64 current = 0; record != nullptr && current < index; current++) 
+        for (Uint64 current = 0; record != nullptr && current < index; current++)
             record = record->Next;
 
         return record != nullptr ? record->Address : PhysicalAddress{};
@@ -171,12 +172,12 @@ namespace Zos::Kernel::Architecture::AMD64 {
     }
 
     bool PageMap::TableIsEmpty(const Entry* table) noexcept {
-        for (Uint64 i = 0; i < EntriesPerTable; i++) 
+        for (Uint64 i = 0; i < EntriesPerTable; i++)
             if ((table[i] & Present) != 0) return false;
         return true;
     }
 
-    void PageMap::InvalidatePage(VirtualAddress address) noexcept { 
+    void PageMap::InvalidatePage(VirtualAddress address) noexcept {
         const Uint64 value = address.Value();
 
         __asm__ volatile(
@@ -307,13 +308,13 @@ namespace Zos::Kernel::Architecture::AMD64 {
     }
 
     PageMap::TableRecord* PageMap::FindTableRecord(PhysicalAddress address) noexcept {
-        for (TableRecord* record = m_TableRecords; record != nullptr; record = record->Next) 
+        for (TableRecord* record = m_TableRecords; record != nullptr; record = record->Next)
             if (record->Address == address) return record;
         return nullptr;
     }
 
     const PageMap::TableRecord* PageMap::FindTableRecord(PhysicalAddress address) const noexcept {
-        for (const TableRecord* record = m_TableRecords; record != nullptr; record = record->Next) 
+        for (const TableRecord* record = m_TableRecords; record != nullptr; record = record->Next)
             if (record->Address == address) return record;
         return nullptr;
     }
@@ -415,6 +416,8 @@ namespace Zos::Kernel::Architecture::AMD64 {
     }
 
     PageMapInitializationError PageMap::Initialize(PhysicalMemoryManager& physical_memory, BootstrapMetadataArena& metadata) noexcept {
+        ScopedInterruptDisable guard{};
+
         if (IsInitialized()) return PageMapInitializationError::AlreadyInitialized;
         if (!physical_memory.IsInitialized() || !metadata.IsInitialized()) return PageMapInitializationError::InvalidDependency;
 
@@ -438,10 +441,12 @@ namespace Zos::Kernel::Architecture::AMD64 {
     }
 
     PageMapInitializationError PageMap::InitializeRuntime(PhysicalMemoryManager& physical_memory) noexcept {
+        ScopedInterruptDisable guard{};
+
         if (IsInitialized()) return PageMapInitializationError::AlreadyInitialized;
         if (!physical_memory.IsInitialized() || !physical_memory.IsMetadataAccessPromoted())
             return PageMapInitializationError::InvalidDependency;
-            
+
         m_PhysicalMemory = &physical_memory;
         m_BootstrapMetadata = nullptr;
         m_KernelPageMap = nullptr;
@@ -472,6 +477,8 @@ namespace Zos::Kernel::Architecture::AMD64 {
     }
 
     PageMapKernelMappingInstallError PageMap::InstallKernelMappingsFrom(const PageMap& kernel_page_map) noexcept {
+        ScopedInterruptDisable guard{};
+
         if (!IsInitialized() || !m_MetadataPromoted || !m_DirectMapAccess)
             return PageMapKernelMappingInstallError::NotInitialized;
 
@@ -515,7 +522,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
 
             for (Uint64 pdpt_index = 0; pdpt_index < EntriesPerTable; pdpt_index++) {
                 if ((pdpt[pdpt_index] & Present) == 0) continue;
-                if ((pdpt[pdpt_index] & LargePage) != 0) 
+                if ((pdpt[pdpt_index] & LargePage) != 0)
                     return PageMapKernelMappingInstallError::UnsupportedLargePage;
 
                 const Entry* pd = kernel_page_map.ResolveExistingNextTable(pdpt, pdpt_index, walk_error);
@@ -568,11 +575,12 @@ namespace Zos::Kernel::Architecture::AMD64 {
         if (!IsInitialized()) return PageMapActivationError::NotInitialized;
         if (IsActive()) return PageMapActivationError::AlreadyActive;
         if (!SupportsExecuteDisable()) return PageMapActivationError::ExecuteDisableUnsupported;
+        if ((ReadRflags() & RflagsInterruptEnable) != 0) return PageMapActivationError::InterruptsEnabled;
 
         /*
          * Once CR3 changes, PageMap accesses its own
          * tables through the direct physical map.
-         * 
+         *
          * Verify every owned table has that alias
          * before making the transition
          */
@@ -603,23 +611,20 @@ namespace Zos::Kernel::Architecture::AMD64 {
         efer |= EferNxe;
         WriteMsr(EferMsr, efer);
 
-        if ((ReadMsr(EferMsr) & EferNxe) == 0) 
+        if ((ReadMsr(EferMsr) & EferNxe) == 0)
             return PageMapActivationError::ProtectionEnableFailed;
 
         Uint64 cr0 = ReadCr0();
         cr0 |= Cr0WriteProtect;
         WriteCr0(cr0);
 
-        if ((ReadCr0() & Cr0WriteProtect) == 0) 
+        if ((ReadCr0() & Cr0WriteProtect) == 0)
             return PageMapActivationError::ProtectionEnableFailed;
-
-        if ((ReadRflags() & RflagsInterruptEnable) != 0) 
-            return PageMapActivationError::InterruptsEnabled;
 
         /*
          * A CR3 reload does not necessarily evict
          * global translations when PGE is enabled.
-         * 
+         *
          * Temporarily clearing PGE ensures firmware
          * global translations cannot survive into
          * the new address space.
@@ -632,7 +637,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         if (pge_enabled) WriteCr4(original_cr4);
 
         /*
-         * Everything after this point executes using 
+         * Everything after this point executes using
          * zOS-owned tables.
          */
         m_DirectMapAccess = true;
@@ -645,6 +650,8 @@ namespace Zos::Kernel::Architecture::AMD64 {
     }
 
     PageMapMetadataPromotionError PageMap::PromoteMetadata() noexcept {
+        ScopedInterruptDisable guard{};
+
         if (!IsInitialized()) return PageMapMetadataPromotionError::NotInitialized;
         if (m_MetadataPromoted) return PageMapMetadataPromotionError::AlreadyPromoted;
         if (!m_DirectMapAccess || m_PhysicalMemory == nullptr || !m_PhysicalMemory->IsInitialized() || !m_PhysicalMemory->IsMetadataAccessPromoted() ||
@@ -717,7 +724,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
             if ((entry & LargePage) != 0) return MappingError::UnsupportedLargePage;
 
             const PhysicalAddress address = EntryAddress(entry);
-            if (address.IsNull() || !address.IsPageAligned() || FindTableRecord(address) == nullptr) 
+            if (address.IsNull() || !address.IsPageAligned() || FindTableRecord(address) == nullptr)
                 return MappingError::CorruptPageTable;
 
             if (user_mapping && (entry & User) == 0) {
@@ -831,8 +838,10 @@ namespace Zos::Kernel::Architecture::AMD64 {
     }
 
     MappingError PageMap::MapPage(VirtualAddress virt_addr, PhysicalAddress phys_addr, MappingOptions options) noexcept {
+        ScopedInterruptDisable guard{};
+
         if (!IsInitialized()) return MappingError::NotInitialized;
-        if (!IsCanonical(virt_addr) || !virt_addr.IsPageAligned() || virt_addr.Value() < MinimumMappableVirtualAddress) 
+        if (!IsCanonical(virt_addr) || !virt_addr.IsPageAligned() || virt_addr.Value() < MinimumMappableVirtualAddress)
             return MappingError::InvalidVirtualAddress;
         if (!phys_addr.IsPageAligned() || (phys_addr.Value() & ~AddressMask) != 0)
             return MappingError::InvalidPhysicalAddress;
@@ -854,7 +863,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         Entry* pdpt = TablePointer(pdpt_resolution.Address);
         error = ResolveNextTable(pdpt, PdptIndex(virt_addr), user_mapping, pd_resolution);
         if (error != MappingError::Success) {
-            if (!RollbackResolution(pdpt_resolution)) 
+            if (!RollbackResolution(pdpt_resolution))
                 return MappingError::CorruptPageTable;
             return error;
         }
@@ -862,7 +871,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         Entry* pd = TablePointer(pd_resolution.Address);
         error = ResolveNextTable(pd, PdIndex(virt_addr), user_mapping, pt_resolution);
         if (error != MappingError::Success) {
-            if (!RollbackResolution(pd_resolution) || !RollbackResolution(pdpt_resolution)) 
+            if (!RollbackResolution(pd_resolution) || !RollbackResolution(pdpt_resolution))
                 return MappingError::CorruptPageTable;
             return error;
         }
@@ -884,10 +893,12 @@ namespace Zos::Kernel::Architecture::AMD64 {
     }
 
     MappingError PageMap::MapRange(VirtualAddress virt_addr, PhysicalAddress phys_addr, Uint64 page_count, MappingOptions options) noexcept {
+        ScopedInterruptDisable guard{};
+
         if (page_count == 0 || page_count > MaximumValue / PageSize) return MappingError::InvalidVirtualAddress;
 
         const Uint64 size = page_count * PageSize;
-        if (virt_addr.Value() > MaximumValue - (size - PageSize) || phys_addr.Value() > MaximumValue - (size - PageSize)) 
+        if (virt_addr.Value() > MaximumValue - (size - PageSize) || phys_addr.Value() > MaximumValue - (size - PageSize))
             return MappingError::InvalidVirtualAddress;
 
         Uint64 mapped_pages = 0;
@@ -895,7 +906,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
             const Uint64 offset = mapped_pages * PageSize;
             const MappingError error = MapPage(virt_addr + offset, phys_addr + offset, options);
             if (error == MappingError::Success) continue;
-            while (mapped_pages != 0) { 
+            while (mapped_pages != 0) {
                 mapped_pages--;
                 const MappingError rollback = UnmapPage(virt_addr + mapped_pages * PageSize);
                 if (rollback != MappingError::Success) return MappingError::CorruptPageTable;
@@ -906,18 +917,20 @@ namespace Zos::Kernel::Architecture::AMD64 {
     }
 
     MappingError PageMap::UnmapPage(VirtualAddress virt_addr) noexcept {
+        ScopedInterruptDisable guard{};
+
         if (!IsInitialized()) return MappingError::NotInitialized;
-        if (!IsCanonical(virt_addr) || !virt_addr.IsPageAligned()) return MappingError::InvalidVirtualAddress; 
+        if (!IsCanonical(virt_addr) || !virt_addr.IsPageAligned()) return MappingError::InvalidVirtualAddress;
         if (m_KernelPageMap != nullptr && Pml4Index(virt_addr) >= 256)
             return MappingError::InvalidVirtualAddress;
 
         Entry* pml4 = TablePointer(m_RootTable);
         if (pml4 == nullptr) return MappingError::CorruptPageTable;
-        
+
         Entry& pml4_entry = pml4[Pml4Index(virt_addr)];
         if ((pml4_entry & Present) == 0) return MappingError::NotMapped;
         if ((pml4_entry & LargePage) != 0) return MappingError::UnsupportedLargePage;
-        
+
         const PhysicalAddress pdpt_address = EntryAddress(pml4_entry);
         MappingError error = MappingError::Success;
         Entry* pdpt = ResolveExistingNextTable(pml4, Pml4Index(virt_addr), error);
@@ -934,7 +947,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         Entry& pd_entry = pd[PdIndex(virt_addr)];
         if ((pd_entry & Present) == 0) return MappingError::NotMapped;
         if ((pd_entry & LargePage) != 0) return MappingError::UnsupportedLargePage;
-        
+
         const PhysicalAddress pt_address = EntryAddress(pd_entry);
         Entry* pt = ResolveExistingNextTable(pd, PdIndex(virt_addr), error);
         if (pt == nullptr) return error;
@@ -962,6 +975,8 @@ namespace Zos::Kernel::Architecture::AMD64 {
     }
 
     TranslationResult PageMap::Translate(VirtualAddress virt_addr) const noexcept {
+        ScopedInterruptDisable guard{};
+
         TranslationResult result{};
         if (!IsInitialized() || !IsCanonical(virt_addr)) return result;
 
@@ -995,7 +1010,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         if ((conjunction & Writable) == 0) access &= ~static_cast<Uint32>(PageAccess::Write);
         if ((conjunction & User) == 0) access &= ~static_cast<Uint32>(PageAccess::User);
         if ((disjunction & NoExecute) != 0) access &= ~static_cast<Uint32>(PageAccess::Execute);
-        
+
         result.Options.Access = static_cast<PageAccess>(access);
         return result;
     }

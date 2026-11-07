@@ -1,4 +1,5 @@
 #include <Kernel/Memory/PhysicalMemory.hpp>
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
 
 namespace Zos::Kernel::Memory {
     namespace {
@@ -18,7 +19,7 @@ namespace Zos::Kernel::Memory {
             return reinterpret_cast<Uint8*>(address.Value());
         }
     }
-    
+
     PhysicalAllocation::PhysicalAllocation(PhysicalAllocation&& other) noexcept
         : m_Owner(other.m_Owner), m_Span(other.m_Span) { other.Invalidate(); }
 
@@ -98,7 +99,7 @@ namespace Zos::Kernel::Memory {
 
         for (Uint64 i = 0; i < descriptor_count; i++) {
             const Boot::FirmwareMemoryDescriptor& descriptor = *DescriptorAt(environment, i);
-            if ((descriptor.PhysStart & (PageSize - 1)) != 0) 
+            if ((descriptor.PhysStart & (PageSize - 1)) != 0)
                 return PhysicalMemoryInitializationError::InvalidMemoryMap;
 
             Uint64 descriptor_end = 0;
@@ -112,7 +113,7 @@ namespace Zos::Kernel::Memory {
                 if (other.NumPages == 0) continue;
 
                 Uint64 other_end = 0;
-                if (!TryDescriptorEnd(other, other_end)) 
+                if (!TryDescriptorEnd(other, other_end))
                     return PhysicalMemoryInitializationError::DescriptorRangeOverflow;
 
                 if (Overlaps(descriptor.PhysStart, descriptor_end, other.PhysStart, other_end))
@@ -128,7 +129,7 @@ namespace Zos::Kernel::Memory {
             managed_region_capacity++;
 
             if (descriptor.Type == Boot::FirmwareMemoryType::ConventionalMemory) {
-                if (conventional_pages > MaximumValue - descriptor.NumPages) 
+                if (conventional_pages > MaximumValue - descriptor.NumPages)
                     return PhysicalMemoryInitializationError::MetadataSizeOverflow;
                 conventional_pages += descriptor.NumPages;
             }
@@ -172,8 +173,8 @@ namespace Zos::Kernel::Memory {
     bool PhysicalMemoryManager::MetadataViewsMatch(const ManagedRegion* candidate_regions, const Uint8* candidate_page_states) const noexcept {
         if (candidate_regions == nullptr ||
             candidate_page_states == nullptr ||
-            m_Regions == nullptr || 
-            m_PageStates == nullptr) 
+            m_Regions == nullptr ||
+            m_PageStates == nullptr)
             return false;
 
         /*
@@ -194,7 +195,7 @@ namespace Zos::Kernel::Memory {
         /*
          * Every managed physical page has exactly one state byte.
          */
-        for (Uint64 page = 0; page < m_Statistics.ManagedPages; page++) 
+        for (Uint64 page = 0; page < m_Statistics.ManagedPages; page++)
             if (candidate_page_states[page] != m_PageStates[page]) return false;
 
         return true;
@@ -246,7 +247,7 @@ namespace Zos::Kernel::Memory {
 
     void PhysicalMemoryManager::InitializeMetadataStorage(Uint64 managed_region_capacity, Uint64 managed_pages) noexcept {
         Uint8* storage = BootstrapIdentityPointer(m_MetadataSpan.Base);
-        for (Uint64 i = 0; i < m_MetadataSpan.SizeBytes(); i++) 
+        for (Uint64 i = 0; i < m_MetadataSpan.SizeBytes(); i++)
             storage[i] = 0;
 
         const Uint64 region_metadata_bytes = managed_region_capacity * sizeof(ManagedRegion);
@@ -332,7 +333,7 @@ namespace Zos::Kernel::Memory {
 
         for (Uint64 region_index = 0; region_index < m_RegionCount; region_index++) {
             const ManagedRegion& region = m_Regions[region_index];
-            for (Uint64 page = 0; page < region.PageCount; page++) 
+            for (Uint64 page = 0; page < region.PageCount; page++)
                 SetState(region, page, region.InitialState);
 
             switch(region.InitialState) {
@@ -432,16 +433,18 @@ namespace Zos::Kernel::Memory {
     }
 
     PhysicalMemoryInitializationError PhysicalMemoryManager::Initialize(const Boot::BootEnvironment& environment) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (m_Initialized) return PhysicalMemoryInitializationError::AlreadyInitialized;
 
         if (environment.Signature != Boot::EnvironmentSignature
-            || environment.Version != Boot::ProtocolVersion 
+            || environment.Version != Boot::ProtocolVersion
             || environment.Size < sizeof(Boot::BootEnvironment)
-            || environment.MemoryMapStorage.Base == 0 
+            || environment.MemoryMapStorage.Base == 0
             || environment.MemoryMapSize == 0
             || environment.MemoryMapDescriptorSize < sizeof(Boot::FirmwareMemoryDescriptor)
             || environment.MemoryMapSize > environment.MemoryMapStorage.Size
-            || (environment.MemoryMapSize % environment.MemoryMapDescriptorSize) != 0) 
+            || (environment.MemoryMapSize % environment.MemoryMapDescriptorSize) != 0)
             return PhysicalMemoryInitializationError::InvalidBootEnvironment;
 
         const Boot::PhysicalRange protected_ranges[] = {
@@ -452,17 +455,17 @@ namespace Zos::Kernel::Memory {
         };
 
         for (const Boot::PhysicalRange& range : protected_ranges) {
-            if (range.Base == 0 || range.Size == 0 || (range.Base & (PageSize - 1)) != 0 || (range.Size & (PageSize - 1)) != 0) 
+            if (range.Base == 0 || range.Size == 0 || (range.Base & (PageSize - 1)) != 0 || (range.Size & (PageSize - 1)) != 0)
                 return PhysicalMemoryInitializationError::InvalidBootEnvironment;
 
             Uint64 end = 0;
-            if (!TryRangeEnd(range.Base, range.Size, end)) 
+            if (!TryRangeEnd(range.Base, range.Size, end))
                 return PhysicalMemoryInitializationError::InvalidBootEnvironment;
         }
 
         for (Uint64 left = 0; left < sizeof(protected_ranges) / sizeof(protected_ranges[0]); left++) {
             Uint64 left_end = 0;
-            if (!TryRangeEnd(protected_ranges[left].Base, protected_ranges[left].Size, left_end)) 
+            if (!TryRangeEnd(protected_ranges[left].Base, protected_ranges[left].Size, left_end))
                 return PhysicalMemoryInitializationError::InvalidBootEnvironment;
 
             for (Uint64 right = left + 1; right < sizeof(protected_ranges) / sizeof(protected_ranges[0]); right++) {
@@ -470,13 +473,13 @@ namespace Zos::Kernel::Memory {
                 if (!TryRangeEnd(protected_ranges[right].Base, protected_ranges[right].Size, right_end))
                     return PhysicalMemoryInitializationError::InvalidBootEnvironment;
 
-                if (Overlaps(protected_ranges[left].Base, left_end, protected_ranges[right].Base, right_end)) 
+                if (Overlaps(protected_ranges[left].Base, left_end, protected_ranges[right].Base, right_end))
                     return PhysicalMemoryInitializationError::InvalidBootEnvironment;
             }
         }
 
         const Uint64 descriptor_count = environment.MemoryMapSize / environment.MemoryMapDescriptorSize;
-        if (descriptor_count == 0) 
+        if (descriptor_count == 0)
             return PhysicalMemoryInitializationError::InvalidMemoryMap;
 
         Uint64 managed_pages = 0;
@@ -485,11 +488,11 @@ namespace Zos::Kernel::Memory {
         const PhysicalMemoryInitializationError validation = ValidateMemoryMap(environment, descriptor_count, managed_pages, managed_region_capacity, conventional_pages);
         if (validation != PhysicalMemoryInitializationError::Success) return validation;
 
-        if (managed_region_capacity > MaximumValue / sizeof(ManagedRegion)) 
+        if (managed_region_capacity > MaximumValue / sizeof(ManagedRegion))
             return PhysicalMemoryInitializationError::MetadataSizeOverflow;
 
         const Uint64 region_metadata_bytes = managed_region_capacity * sizeof(ManagedRegion);
-        if (managed_pages > MaximumValue - region_metadata_bytes) 
+        if (managed_pages > MaximumValue - region_metadata_bytes)
             return PhysicalMemoryInitializationError::MetadataSizeOverflow;
 
         const Uint64 page_state_bytes = managed_pages * sizeof(Uint8);
@@ -521,6 +524,8 @@ namespace Zos::Kernel::Memory {
     }
 
     PhysicalMemoryReclamationError PhysicalMemoryManager::ReclaimBootMemory(PhysicalMemoryReclamationResult& result) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         result = {};
 
         if (!m_Initialized) return PhysicalMemoryReclamationError::NotInitialized;
@@ -544,7 +549,7 @@ namespace Zos::Kernel::Memory {
             const ManagedRegion& region = m_Regions[i];
             if (region.PageCount > m_Statistics.ManagedPages - observed_pages)
                 return PhysicalMemoryReclamationError::CorruptState;
-            
+
             observed_pages += region.PageCount;
             for (Uint64 page = 0; page < region.PageCount; page++) {
                 const PageState state = GetState(region, page);
@@ -565,7 +570,7 @@ namespace Zos::Kernel::Memory {
          * Region coverage must exactly describe every page represented
          * by the PMM metadata
          */
-        if (observed_pages != m_Statistics.ManagedPages) 
+        if (observed_pages != m_Statistics.ManagedPages)
             return PhysicalMemoryReclamationError::CorruptState;
 
         /*
@@ -576,15 +581,15 @@ namespace Zos::Kernel::Memory {
             return PhysicalMemoryReclamationError::CorruptState;
 
         Uint64 classified_pages = reserved_pages + free_pages;
-        if (allocated_pages > observed_pages - classified_pages) 
+        if (allocated_pages > observed_pages - classified_pages)
             return PhysicalMemoryReclamationError::CorruptState;
 
         classified_pages += allocated_pages;
-        if (deferred_boot_pages > observed_pages - classified_pages) 
+        if (deferred_boot_pages > observed_pages - classified_pages)
             return PhysicalMemoryReclamationError::CorruptState;
 
         classified_pages += deferred_boot_pages;
-        if (deferred_acpi_pages != observed_pages - classified_pages) 
+        if (deferred_acpi_pages != observed_pages - classified_pages)
             return PhysicalMemoryReclamationError::CorruptState;
 
         /*
@@ -609,6 +614,8 @@ namespace Zos::Kernel::Memory {
     }
 
     PhysicalMemoryMetadataAccessError PhysicalMemoryManager::PromoteMetadataAccess(VirtualAddress metadata_base) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized) return PhysicalMemoryMetadataAccessError::NotInitialized;
         if (m_MetadataAccessPromoted) return PhysicalMemoryMetadataAccessError::AlreadyPromoted;
         if (metadata_base.IsNull() ||
@@ -643,7 +650,7 @@ namespace Zos::Kernel::Memory {
          * allocator state is visible through the candidate virtual view
          * before changing any persistent pointer.
          */
-        if (!MetadataViewsMatch(candidate_regions, candidate_page_states)) 
+        if (!MetadataViewsMatch(candidate_regions, candidate_page_states))
             return PhysicalMemoryMetadataAccessError::MetadataMismatch;
 
         /*
@@ -661,13 +668,15 @@ namespace Zos::Kernel::Memory {
     }
 
     BootstrapResourceReleaseError PhysicalMemoryManager::ReleaseBootstrapResources(BootstrapResourceReleaseResult& result) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         result = {};
         if (!m_Initialized) return BootstrapResourceReleaseError::NotInitialized;
         if (!m_BootMemoryReclaimed) return BootstrapResourceReleaseError::BootMemoryNotReclaimed;
         if (m_BootstrapResourcesReleased) return BootstrapResourceReleaseError::AlreadyReleased;
         if (m_BootstrapStackSpan.IsEmpty() ||
             m_EnvironmentStorageSpan.IsEmpty() ||
-            m_MemoryMapStorageSpan.IsEmpty()) 
+            m_MemoryMapStorageSpan.IsEmpty())
             return BootstrapResourceReleaseError::InvalidState;
 
         /*
@@ -682,7 +691,7 @@ namespace Zos::Kernel::Memory {
             return BootstrapResourceReleaseError::InvalidState;
 
         Uint64 released_pages = m_BootstrapStackSpan.PageCount;
-        if (m_EnvironmentStorageSpan.PageCount > MaximumValue - released_pages) 
+        if (m_EnvironmentStorageSpan.PageCount > MaximumValue - released_pages)
             return BootstrapResourceReleaseError::InvalidState;
 
         released_pages += m_EnvironmentStorageSpan.PageCount;
@@ -697,7 +706,7 @@ namespace Zos::Kernel::Memory {
          * Complete deterministic transition:
          *  - Reserved -> Free
          */
-        if (!SetSpanState(m_BootstrapStackSpan, PageState::Free) || 
+        if (!SetSpanState(m_BootstrapStackSpan, PageState::Free) ||
             !SetSpanState(m_EnvironmentStorageSpan, PageState::Free) ||
             !SetSpanState(m_MemoryMapStorageSpan, PageState::Free))
             return BootstrapResourceReleaseError::InvalidState;
@@ -712,14 +721,14 @@ namespace Zos::Kernel::Memory {
     bool PhysicalMemoryManager::RangeIsFree(const ManagedRegion& region, Uint64 first_page_offset, Uint64 page_count) const noexcept {
         if (page_count == 0 || first_page_offset >= region.PageCount || page_count > region.PageCount - first_page_offset) return false;
 
-        for (Uint64 page = 0; page < page_count; page++) 
+        for (Uint64 page = 0; page < page_count; page++)
             if (GetState(region, first_page_offset + page) != PageState::Free)
                 return false;
         return true;
     }
 
     void PhysicalMemoryManager::MarkAllocated(const ManagedRegion& region, Uint64 first_page_offset, Uint64 page_count) noexcept {
-        for (Uint64 page = 0; page < page_count; page++) 
+        for (Uint64 page = 0; page < page_count; page++)
             SetState(region, first_page_offset + page, PageState::Allocated);
         m_Statistics.FreePages -= page_count;
         m_Statistics.AllocatedPages += page_count;
@@ -737,8 +746,8 @@ namespace Zos::Kernel::Memory {
         if (page_count > MaximumValue / PageSize) return false;
 
         allocation_size = page_count * PageSize;
-        alignment = constraints.Alignment;   
-        
+        alignment = constraints.Alignment;
+
         minimum_address = constraints.MinimumAddress.Value();
 
         if (minimum_address < PageSize) minimum_address = PageSize;
@@ -835,6 +844,8 @@ namespace Zos::Kernel::Memory {
     }
 
     PhysicalAllocationError PhysicalMemoryManager::AllocateContiguous(Uint64 page_count, PhysicalAllocation& output, PhysicalAllocationConstraints constraints) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized) return PhysicalAllocationError::NotInitialized;
         if (output.IsValid()) return PhysicalAllocationError::OutputAlreadyOwnsMemory;
 
@@ -842,7 +853,7 @@ namespace Zos::Kernel::Memory {
         Uint64 minimum_address = 0;
         Uint64 maximum_base_address = 0;
         Uint64 alignment = 0;
-        if (!ValidateConstraints(page_count, constraints, allocation_size, minimum_address, maximum_base_address, alignment)) 
+        if (!ValidateConstraints(page_count, constraints, allocation_size, minimum_address, maximum_base_address, alignment))
             return PhysicalAllocationError::InvalidRequest;
 
         Uint64 first_physical_address = 0;
@@ -872,17 +883,17 @@ namespace Zos::Kernel::Memory {
         const Uint64 maximum_address = constraints.MaximumAddress.Value();
 
         Uint64 allocation_end = 0;
-        if (!TryRangeEnd(first_physical_address, allocation_size, allocation_end)) 
+        if (!TryRangeEnd(first_physical_address, allocation_size, allocation_end))
             return PhysicalAllocationError::CorruptAllocation;
 
         if (first_physical_address < constraints.MinimumAddress.Value()
-         || allocation_end == 0 
+         || allocation_end == 0
          || allocation_end - 1 > maximum_address
-         || (first_physical_address & (constraints.Alignment - 1)) != 0) 
+         || (first_physical_address & (constraints.Alignment - 1)) != 0)
             return PhysicalAllocationError::CorruptAllocation;
-        
+
         const Uint64 offset_bytes = first_physical_address - selected_region->Base;
-        if ((offset_bytes & (PageSize - 1)) != 0) 
+        if ((offset_bytes & (PageSize - 1)) != 0)
             return PhysicalAllocationError::CorruptAllocation;
 
         const Uint64 first_page_offset = offset_bytes / PageSize;
@@ -940,9 +951,11 @@ namespace Zos::Kernel::Memory {
     }
 
     PhysicalAllocationError PhysicalMemoryManager::Release(PhysicalAllocation& allocation) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized) return PhysicalAllocationError::NotInitialized;
 
-        if (!allocation.IsValid() || allocation.m_Owner != this) 
+        if (!allocation.IsValid() || allocation.m_Owner != this)
             return allocation.m_Owner == nullptr
                 ? PhysicalAllocationError::CorruptAllocation
                 : PhysicalAllocationError::WrongOwner;
@@ -953,8 +966,8 @@ namespace Zos::Kernel::Memory {
             return PhysicalAllocationError::CorruptAllocation;
 
         const Uint64 first_page_offset = (span.Base.Value() - region->Base) / PageSize;
-        for (Uint64 page = 0; page < span.PageCount; page++) 
-            if (GetState(*region, first_page_offset + page) != PageState::Allocated) 
+        for (Uint64 page = 0; page < span.PageCount; page++)
+            if (GetState(*region, first_page_offset + page) != PageState::Allocated)
                 return PhysicalAllocationError::CorruptAllocation;
 
         MarkFree(*region, first_page_offset, span.PageCount);
@@ -1021,4 +1034,4 @@ namespace Zos::Kernel::Memory {
         }
         return "unknown physical-memory metadata access error";
     }
-}   
+}

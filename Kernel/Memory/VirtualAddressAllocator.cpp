@@ -1,4 +1,5 @@
 #include <Kernel/Memory/VirtualAddressAllocator.hpp>
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
 
 #include <Kernel/Architecture/AMD64/Paging.hpp>
 
@@ -10,7 +11,7 @@ namespace Zos::Kernel::Memory {
     VirtualReservation::VirtualReservation(VirtualReservation&& other) noexcept
         : m_Owner(other.m_Owner), m_Span(other.m_Span), m_ReservationId(other.m_ReservationId) { other.Invalidate(); }
 
-    bool VirtualAddressAllocator::IsPowerOfTwo(Uint64 value) noexcept { 
+    bool VirtualAddressAllocator::IsPowerOfTwo(Uint64 value) noexcept {
         return value != 0 && (value & (value - 1)) == 0;
     }
 
@@ -48,7 +49,7 @@ namespace Zos::Kernel::Memory {
 
         FreeExtent* extent = m_RecycledExtents;
         if (extent != nullptr) m_RecycledExtents = extent->Next;
-        else { 
+        else {
             extent = CreateExtentStorage();
             if (extent == nullptr) return nullptr;
         }
@@ -120,6 +121,8 @@ namespace Zos::Kernel::Memory {
     }
 
     VirtualAllocationError VirtualAddressAllocator::Initialize(VirtualSpan managed_range, BootstrapMetadataArena& metadata) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (IsInitialized()) return VirtualAllocationError::AlreadyInitialized;
         if (!metadata.IsInitialized() || managed_range.IsEmpty() || !managed_range.Base.IsPageAligned()) return VirtualAllocationError::InvalidRequest;
         if (managed_range.PageCount > MaximumValue / PageSize) return VirtualAllocationError::InvalidRequest;
@@ -148,15 +151,17 @@ namespace Zos::Kernel::Memory {
         m_Statistics.ManagedPages = managed_range.PageCount;
         m_Statistics.FreePages = managed_range.PageCount;
         m_Statistics.FreeExtentCount = 1;
-        
+
         m_Initialized = true;
 
         return VirtualAllocationError::Success;
     }
 
     VirtualAllocationError VirtualAddressAllocator::InitializeRuntime(VirtualSpan managed_range, KernelHeap& heap) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (IsInitialized()) return VirtualAllocationError::AlreadyInitialized;
-        if (!heap.IsInitialized() || managed_range.IsEmpty() || !managed_range.Base.IsPageAligned() || 
+        if (!heap.IsInitialized() || managed_range.IsEmpty() || !managed_range.Base.IsPageAligned() ||
             managed_range.PageCount > MaximumValue / PageSize) return VirtualAllocationError::InvalidRequest;
 
         Uint64 managed_end{};
@@ -228,7 +233,7 @@ namespace Zos::Kernel::Memory {
         const Uint64 suffix_bytes = extent_end - allocation_end;
         const Uint64 prefix_pages = prefix_bytes / PageSize;
         const Uint64 suffix_pages = suffix_bytes / PageSize;
-        
+
         if (m_Statistics.FreePages < page_count) return VirtualAllocationError::CorruptReservation;
 
         FreeExtent* release_extent = AcquireExtent(allocation_base, page_count);
@@ -261,8 +266,8 @@ namespace Zos::Kernel::Memory {
         /*
          * Everything that can fail has now completed.
          *
-         * From this point onward the reservation operation is a 
-         * deterministic metadata transitino. 
+         * From this point onward the reservation operation is a
+         * deterministic metadata transitino.
          */
         reservation_record->Id = reservation_id;
         reservation_record->Span = VirtualSpan{ VirtualAddress(allocation_base), page_count };
@@ -299,26 +304,28 @@ namespace Zos::Kernel::Memory {
     }
 
     VirtualAllocationError VirtualAddressAllocator::Reserve(Uint64 page_count, VirtualReservation& output, VirtualAllocationConstraints constraints) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!IsInitialized()) return VirtualAllocationError::NotInitialized;
         if (output.IsValid()) return VirtualAllocationError::OutputAlreadyOwnsRange;
-        if (page_count == 0 || page_count > MaximumValue / PageSize || constraints.Alignment < PageSize || !IsPowerOfTwo(constraints.Alignment) || (constraints.Alignment % PageSize) != 0) 
+        if (page_count == 0 || page_count > MaximumValue / PageSize || constraints.Alignment < PageSize || !IsPowerOfTwo(constraints.Alignment) || (constraints.Alignment % PageSize) != 0)
             return VirtualAllocationError::InvalidRequest;
-        if (output.m_Owner != nullptr || !output.m_Span.IsEmpty() || output.m_ReservationId != 0) 
+        if (output.m_Owner != nullptr || !output.m_Span.IsEmpty() || output.m_ReservationId != 0)
             return VirtualAllocationError::OutputAlreadyOwnsRange;
 
-        if (constraints.Preference == VirtualAllocationPreference::LowAddresses) 
+        if (constraints.Preference == VirtualAllocationPreference::LowAddresses)
             for (FreeExtent* extent = m_FreeHead; extent != nullptr; extent = extent->Next) {
                 Uint64 candidate = 0;
                 if (!FindLowCandidate(*extent, page_count, constraints.Alignment, candidate)) continue;
                 return ReserveFromExtent(*extent, candidate, page_count, output);
             }
-        else 
+        else
             for (FreeExtent* extent = m_FreeTail; extent != nullptr; extent = extent->Previous) {
                 Uint64 candidate = 0;
                 if (!FindHighCandidate(*extent, page_count, constraints.Alignment, candidate)) continue;
                 return ReserveFromExtent(*extent, candidate, page_count, output);
             }
-        
+
         return VirtualAllocationError::OutOfAddressSpace;
     }
 
@@ -327,7 +334,7 @@ namespace Zos::Kernel::Memory {
 
         Uint64 managed_end = 0;
         Uint64 span_end = 0;
-        if (!TryRangeEnd(m_ManagedRange.Base.Value(), m_ManagedRange.SizeBytes(), managed_end) 
+        if (!TryRangeEnd(m_ManagedRange.Base.Value(), m_ManagedRange.SizeBytes(), managed_end)
          || !TryRangeEnd(span.Base.Value(), span.SizeBytes(), span_end)) return false;
 
         return span.Base.Value() >= m_ManagedRange.Base.Value() && span_end <= managed_end;
@@ -345,7 +352,7 @@ namespace Zos::Kernel::Memory {
 
     VirtualAddressAllocator::ReservationRecord* VirtualAddressAllocator::AcquireReservationRecord() noexcept {
         ReservationRecord* record = m_RecycledReservationRecords;
-        if (record != nullptr) 
+        if (record != nullptr)
             m_RecycledReservationRecords = record->NextFree;
         else {
             record = CreateReservationStorage();
@@ -384,14 +391,14 @@ namespace Zos::Kernel::Memory {
 
     VirtualAddressAllocator::ReservationRecord* VirtualAddressAllocator::FindReservationRecord(Uint64 id) noexcept {
         if (id == 0) return nullptr;
-        for (ReservationRecord* record = m_ReservationHead; record != nullptr; record = record->Next) 
+        for (ReservationRecord* record = m_ReservationHead; record != nullptr; record = record->Next)
             if (record->Id == id) return record;
         return nullptr;
     }
 
     const VirtualAddressAllocator::ReservationRecord* VirtualAddressAllocator::FindReservationRecord(Uint64 id) const noexcept {
         if (id == 0) return nullptr;
-        for (const ReservationRecord* record = m_ReservationHead; record != nullptr; record = record->Next) 
+        for (const ReservationRecord* record = m_ReservationHead; record != nullptr; record = record->Next)
             if (record->Id == id) return record;
         return nullptr;
     }
@@ -406,7 +413,7 @@ namespace Zos::Kernel::Memory {
          * allocator into an exhausted state rather than reusing an old ID.
          */
         if (m_NextReservationId == 0) return false;
-        
+
         id = m_NextReservationId;
         m_NextReservationId++;
 
@@ -498,10 +505,12 @@ namespace Zos::Kernel::Memory {
     }
 
     VirtualAllocationError VirtualAddressAllocator::Release(VirtualReservation& reservation) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!IsInitialized()) return VirtualAllocationError::NotInitialized;
         if (!reservation.IsValid()) return VirtualAllocationError::CorruptReservation;
         if (reservation.m_Owner != this) return VirtualAllocationError::WrongOwner;
-        if (!ReservationInsideManagedRange(reservation.m_Span) || m_Statistics.ReservedPages < reservation.m_Span.PageCount) 
+        if (!ReservationInsideManagedRange(reservation.m_Span) || m_Statistics.ReservedPages < reservation.m_Span.PageCount)
             return VirtualAllocationError::CorruptReservation;
 
         ReservationRecord* record = FindReservationRecord(reservation.m_ReservationId);
@@ -517,7 +526,7 @@ namespace Zos::Kernel::Memory {
             record->ReleaseExtent == nullptr)
             return VirtualAllocationError::CorruptReservation;
 
-        if (!ReservationInsideManagedRange(record->Span) || m_Statistics.ReservedPages < record->Span.PageCount) 
+        if (!ReservationInsideManagedRange(record->Span) || m_Statistics.ReservedPages < record->Span.PageCount)
             return VirtualAllocationError::CorruptReservation;
 
         FreeExtent* release_extent = record->ReleaseExtent;
@@ -536,7 +545,7 @@ namespace Zos::Kernel::Memory {
         const Uint64 page_count = record->Span.PageCount;
         const Uint64 size = record->Span.SizeBytes();
         Uint64 end = 0;
-        if (!TryRangeEnd(base, size, end)) 
+        if (!TryRangeEnd(base, size, end))
             return VirtualAllocationError::CorruptReservation;
 
         FreeExtent* position = m_FreeHead;
@@ -545,7 +554,7 @@ namespace Zos::Kernel::Memory {
         FreeExtent* previous = position != nullptr ? position->Previous : m_FreeTail;
         Uint64 previous_end = 0;
         if (previous != nullptr) {
-            if (previous->PageCount > MaximumValue / PageSize) 
+            if (previous->PageCount > MaximumValue / PageSize)
                 return VirtualAllocationError::CorruptReservation;
 
             if (!TryRangeEnd(previous->Base, previous->PageCount * PageSize, previous_end))
@@ -554,7 +563,7 @@ namespace Zos::Kernel::Memory {
             if (base < previous_end) return VirtualAllocationError::CorruptReservation;
         }
 
-        if (position != nullptr && end > position->Base) 
+        if (position != nullptr && end > position->Base)
             return VirtualAllocationError::CorruptReservation;
 
         const bool merge_previous = previous != nullptr && previous_end == base;
@@ -570,7 +579,7 @@ namespace Zos::Kernel::Memory {
             merged_page_count += previous->PageCount;
         }
         if (merge_next) {
-            if (position->PageCount > MaximumValue - merged_page_count) 
+            if (position->PageCount > MaximumValue - merged_page_count)
                 return VirtualAllocationError::CorruptReservation;
             merged_page_count += position->PageCount;
         }
@@ -615,6 +624,8 @@ namespace Zos::Kernel::Memory {
     }
 
     VirtualAddressMetadataPromotionError VirtualAddressAllocator::PromoteMetadata(KernelHeap& heap) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized) return VirtualAddressMetadataPromotionError::NotInitialized;
         if (m_PermanentMetadata != nullptr) return VirtualAddressMetadataPromotionError::AlreadyPromoted;
         if (m_BootstrapMetadata == nullptr ||
@@ -625,7 +636,7 @@ namespace Zos::Kernel::Memory {
         /*
          * Do not attempt to migrate already-corrupt ownership state.
          */
-        if (!Validate() || !heap.Validate()) 
+        if (!Validate() || !heap.Validate())
             return VirtualAddressMetadataPromotionError::CorruptState;
 
         MetadataGraph candidate{};
@@ -640,7 +651,7 @@ namespace Zos::Kernel::Memory {
          * authoritative
          */
         if (!ValidateState(candidate.FreeHead, candidate.FreeTail, candidate.ReservationHead, m_Statistics, &heap)) {
-            if (!DestroyPermanentMetadataGraph(heap, candidate)) 
+            if (!DestroyPermanentMetadataGraph(heap, candidate))
                 return VirtualAddressMetadataPromotionError::RollbackFailed;
             return VirtualAddressMetadataPromotionError::ValidationFailed;
         }
@@ -701,9 +712,9 @@ namespace Zos::Kernel::Memory {
     }
 
     bool VirtualAddressAllocator::ValidateState(const FreeExtent* free_head, const FreeExtent* free_tail, const ReservationRecord* reservation_head, const VirtualAddressAllocatorStatistics& statistics, const KernelHeap* required_heap) const noexcept {
-        if (statistics.ManagedPages != m_ManagedRange.PageCount || 
-            statistics.FreePages > statistics.ManagedPages || 
-            statistics.ReservedPages > statistics.ManagedPages || 
+        if (statistics.ManagedPages != m_ManagedRange.PageCount ||
+            statistics.FreePages > statistics.ManagedPages ||
+            statistics.ReservedPages > statistics.ManagedPages ||
             statistics.FreePages + statistics.ReservedPages != statistics.ManagedPages)
             return false;
 
@@ -714,7 +725,7 @@ namespace Zos::Kernel::Memory {
         for (const FreeExtent* extent = free_head; extent != nullptr; extent = extent->Next) {
             if (required_heap != nullptr && !required_heap->Contains(extent)) return false;
 
-            if (extent->PageCount == 0 || (extent->Base & (PageSize - 1)) != 0 || extent->Previous != previous_extent) 
+            if (extent->PageCount == 0 || (extent->Base & (PageSize - 1)) != 0 || extent->Previous != previous_extent)
                 return false;
 
             const VirtualSpan span{ VirtualAddress(extent->Base), extent->PageCount };
@@ -722,13 +733,13 @@ namespace Zos::Kernel::Memory {
                 return false;
 
             Uint64 extent_end = 0;
-            if (!TryRangeEnd(extent->Base, extent->PageCount * PageSize, extent_end)) 
+            if (!TryRangeEnd(extent->Base, extent->PageCount * PageSize, extent_end))
                 return false;
 
             if (previous_extent != nullptr) {
                 Uint64 previous_end = 0;
 
-                if (!TryRangeEnd(previous_extent->Base, previous_extent->PageCount * PageSize, previous_end)) 
+                if (!TryRangeEnd(previous_extent->Base, previous_extent->PageCount * PageSize, previous_end))
                     return false;
 
                 /*
@@ -739,7 +750,7 @@ namespace Zos::Kernel::Memory {
                     return false;
             }
 
-            if (observed_free_pages > MaximumValue - extent->PageCount) 
+            if (observed_free_pages > MaximumValue - extent->PageCount)
                 return false;
 
             observed_free_pages += extent->PageCount;
@@ -747,7 +758,7 @@ namespace Zos::Kernel::Memory {
             previous_extent = extent;
         }
 
-        if (previous_extent != free_tail || observed_free_pages != statistics.FreePages || observed_free_extents != statistics.FreeExtentCount) 
+        if (previous_extent != free_tail || observed_free_pages != statistics.FreePages || observed_free_extents != statistics.FreeExtentCount)
             return false;
 
         Uint64 observed_reserved_pages = 0;
@@ -765,9 +776,9 @@ namespace Zos::Kernel::Memory {
 
             if (required_heap != nullptr && !required_heap->Contains(record->ReleaseExtent)) return false;
 
-            if (record->ReleaseExtent->Base != record->Span.Base.Value() || 
-                record->ReleaseExtent->PageCount != record->Span.PageCount || 
-                record->ReleaseExtent->Previous != nullptr || 
+            if (record->ReleaseExtent->Base != record->Span.Base.Value() ||
+                record->ReleaseExtent->PageCount != record->Span.PageCount ||
+                record->ReleaseExtent->Previous != nullptr ||
                 record->ReleaseExtent->Next != nullptr)
                 return false;
 
@@ -797,7 +808,7 @@ namespace Zos::Kernel::Memory {
                 if (other->Id == record->Id) return false;
 
                 Uint64 other_end = 0;
-                if (!TryRangeEnd(other->Span.Base.Value(), other->Span.SizeBytes(), other_end)) 
+                if (!TryRangeEnd(other->Span.Base.Value(), other->Span.SizeBytes(), other_end))
                     return false;
 
                 if (record->Span.Base.Value() < other_end && other->Span.Base.Value() < record_end)
@@ -818,6 +829,8 @@ namespace Zos::Kernel::Memory {
     }
 
     bool VirtualAddressAllocator::Validate() const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
         if (!m_Initialized || m_ManagedRange.IsEmpty() || !m_ManagedRange.Base.IsPageAligned()) return false;
 
         const bool bootstrap_metadata = m_BootstrapMetadata != nullptr;
@@ -853,7 +866,7 @@ namespace Zos::Kernel::Memory {
                 if (!m_PermanentMetadata->Contains(record))
                     return false;
 
-                if (record->Id != 0 || !record->Span.IsEmpty() || record->ReleaseExtent != nullptr || 
+                if (record->Id != 0 || !record->Span.IsEmpty() || record->ReleaseExtent != nullptr ||
                     record->Previous != nullptr || record->Next != nullptr)
                     return false;
             }
