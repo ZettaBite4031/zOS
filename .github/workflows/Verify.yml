@@ -1,0 +1,35 @@
+name: Verify
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Set up the pinned toolchain
+        run: |
+          mkdir -p Output
+          ./Tools/SetupDevEnv.sh 2>&1 | tee Output/Setup.log
+      - name: Verify host contracts and both boot profiles
+        run: python3 Tools/Verify.py --configuration ${{ matrix.configuration }} --tests Full Core --timeout 45 --cxx .zos/Toolchain/bin/clang++ 2>&1 | tee Output/Verification.log
+      - name: Retain diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verification-${{ matrix.configuration }}
+          path: |
+            Output/Setup.log
+            Output/Verification.log
+            Output/**/Smoke/Boot.log
+          if-no-files-found: ignore
