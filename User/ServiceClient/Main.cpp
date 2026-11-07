@@ -1,3 +1,5 @@
+#include <User/SystemService/Contract.hpp>
+
 #include <User/ServiceClient/Contract.hpp>
 
 #include <ABI/IPC.hpp>
@@ -23,7 +25,7 @@ int main() noexcept {
         return 10;
 
     g_State.ProcessId = GetProcessId();
-    if (!SendMessage(request_port, Zos::ABI::SystemServiceProbeRequest, Contract::ProbeValue, Contract::ProbeTag))
+    if (!SendMessage(request_port, Zos::User::SystemService::ProbeRequest, Contract::ProbeValue, Contract::ProbeTag))
         return 11;
 
     Zos::ABI::IpcMessage reply{};
@@ -34,9 +36,9 @@ int main() noexcept {
     g_State.Result = reply.Data[0];
     g_State.EchoedTag = reply.Data[3];
 
-    if (reply.Type != Zos::ABI::SystemServiceProbeReply ||
+    if (reply.Type != Zos::User::SystemService::ProbeReply ||
         reply.SenderProcessId != g_State.ExpectedServiceProcessId ||
-        reply.Data[0] != (Contract::ProbeValue ^ Zos::ABI::SystemServiceTransformMask) ||
+        reply.Data[0] != (Contract::ProbeValue ^ Zos::User::SystemService::TransformMask) ||
         reply.Data[1] != g_State.ProcessId || reply.Data[2] != g_State.ExpectedServiceId ||
         reply.Data[3] != Contract::ProbeTag)
         return 13;

@@ -15,7 +15,7 @@ namespace Zos::Kernel::Services {
         return definition.Id != ABI::InvalidServiceId && definition.Name != nullptr && definition.Name[0] != '\0' &&
             definition.Executable.IsValid() && definition.ProcessId != 0 && definition.ThreadId != 0 &&
             (definition.Startup == ServiceStartupPolicy::Manual || definition.Startup == ServiceStartupPolicy::Automatic) &&
-            (definition.BootstrapFlags & ~ABI::ServiceBootstrapFailureProbe) == 0 && definition.ClientPolicy.Validate(ServiceConnect);
+            definition.ClientPolicy.Validate(ServiceConnect);
     }
 
     ServiceManagerError ServiceManager::Initialize() noexcept {
@@ -28,7 +28,7 @@ namespace Zos::Kernel::Services {
     }
 
     ServiceRecord* ServiceManager::EmptyRecord() noexcept {
-        for (Memory::Uint64 i = 0; i < Capacity; i++) 
+        for (Memory::Uint64 i = 0; i < Capacity; i++)
             if (m_Records[i].m_State == ServiceState::Empty)
                 return &m_Records[i];
         return nullptr;
@@ -79,7 +79,7 @@ namespace Zos::Kernel::Services {
 
     ServiceRecord* ServiceManager::Find(ABI::ServiceId id) noexcept {
         if (id == ABI::InvalidServiceId) return nullptr;
-        for (Memory::Uint64 i = 0; i < Capacity; ++i) 
+        for (Memory::Uint64 i = 0; i < Capacity; ++i)
             if (m_Records[i].m_State != ServiceState::Empty && m_Records[i].m_Definition.Id == id)
                 return &m_Records[i];
         return nullptr;
@@ -87,7 +87,7 @@ namespace Zos::Kernel::Services {
 
     const ServiceRecord* ServiceManager::Find(ABI::ServiceId id) const noexcept {
         if (id == ABI::InvalidServiceId) return nullptr;
-        for (Memory::Uint64 i = 0; i < Capacity; ++i) 
+        for (Memory::Uint64 i = 0; i < Capacity; ++i)
             if (m_Records[i].m_State != ServiceState::Empty && m_Records[i].m_Definition.Id == id)
                 return &m_Records[i];
         return nullptr;
@@ -107,7 +107,7 @@ namespace Zos::Kernel::Services {
         if (!m_Initialized) return ServiceManagerError::NotInitialized;
 
         ServiceRecord* record = Find(id);
-        if (record == nullptr) 
+        if (record == nullptr)
             return ServiceManagerError::ServiceNotFound;
 
         if (record->m_State != ServiceState::Registered)
@@ -120,16 +120,16 @@ namespace Zos::Kernel::Services {
             .StackPageCount = ServiceStackPages,
         };
 
-        const Processes::UserProcessLaunchError prepare_error = record->m_Instance.Prepare(record->m_Definition.ProcessId, record->m_Definition.ThreadId, record->m_Definition.Executable, 
+        const Processes::UserProcessLaunchError prepare_error = record->m_Instance.Prepare(record->m_Definition.ProcessId, record->m_Definition.ThreadId, record->m_Definition.Executable,
             options, KernelStackPages, physical_memory, heap, kernel_addresses, kernel_page_map, record->Id(), &authority);
-        
+
         if (prepare_error != Processes::UserProcessLaunchError::Success) {
             RecordStartupFailure(*record);
             return ServiceManagerError::ProcessLaunchFailed;
         }
 
         Processes::Process& process = record->m_Instance.ProcessObject();
-        
+
         Objects::Handle supervisor_handle{};
         Objects::Handle request_handle{};
         Objects::Handle reply_handle{};
@@ -147,7 +147,7 @@ namespace Zos::Kernel::Services {
             .SupervisorPort = supervisor_handle.Value(),
             .RequestPort = request_handle.Value(),
             .ReplyPort = reply_handle.Value(),
-            .Flags = record->m_Definition.BootstrapFlags,
+            .StartupData = record->m_Definition.StartupData,
         };
 
         const Memory::UserCopyError copy_error = Memory::CopyToUser(process, Memory::VirtualAddress(ABI::ServiceBootstrapAddress), &bootstrap, sizeof(bootstrap));
@@ -267,7 +267,7 @@ namespace Zos::Kernel::Services {
             return ServiceManagerError::OutputBusy;
 
         ServiceRecord* record = Find(id);
-        if (record == nullptr) 
+        if (record == nullptr)
             return ServiceManagerError::ServiceNotFound;
 
         if (record->m_State != ServiceState::Running || !client.IsInitialized() ||

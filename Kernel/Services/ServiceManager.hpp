@@ -60,7 +60,7 @@ namespace Zos::Kernel::Services {
 
         ServiceStartupPolicy Startup{ ServiceStartupPolicy::Manual };
 
-        Memory::Uint64 BootstrapFlags{};
+        Memory::Uint64 StartupData{};
         Security::SecurityDescriptor ClientPolicy{};
     };
 

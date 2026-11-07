@@ -1,3 +1,5 @@
+#include <User/SystemService/Contract.hpp>
+
 #include <Kernel/Tests/Integration/SystemServices.hpp>
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>
@@ -95,7 +97,7 @@ namespace Zos::Kernel::Tests::Integration::SystemServices {
             const auto& exit = g_Fixture.Client.ProcessObject().ExitRecord();
             if (state.ProcessId != ClientPid ||
                 state.ReplySenderProcessId != service.ProcessObject().Id() ||
-                state.Result != (Contract::ProbeValue ^ ABI::SystemServiceTransformMask) ||
+                state.Result != (Contract::ProbeValue ^ ::Zos::User::SystemService::TransformMask) ||
                 state.EchoedTag != Contract::ProbeTag || state.Completed != 1 ||
                 state.Marker != Contract::CompletionMarker || !exit.Valid ||
                 exit.Status != static_cast<Uint32>(Contract::TestExitStatus) ||
@@ -114,7 +116,7 @@ namespace Zos::Kernel::Tests::Integration::SystemServices {
                 .ProcessId = FailureProbePid,
                 .ThreadId = FailureProbeTid,
                 .Startup = Services::ServiceStartupPolicy::Manual,
-                .BootstrapFlags = ABI::ServiceBootstrapFailureProbe,
+                .StartupData = ::Zos::User::SystemService::FailureProbe,
             };
 
             const Services::ServiceManagerError register_error = runtime.Services.Manager.Register(runtime.Processes.KernelProcess, definition);

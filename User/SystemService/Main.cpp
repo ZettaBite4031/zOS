@@ -1,3 +1,5 @@
+#include <User/SystemService/Contract.hpp>
+
 #include <ABI/IPC.hpp>
 #include <ABI/Services.hpp>
 
@@ -22,7 +24,7 @@ int main() noexcept {
     if (!SendMessage(supervisor, Zos::ABI::ServiceReadyMessage, g_Bootstrap.Service))
         return 11;
 
-    if ((g_Bootstrap.Flags & Zos::ABI::ServiceBootstrapFailureProbe) != 0) {
+    if ((g_Bootstrap.StartupData & Zos::User::SystemService::FailureProbe) != 0) {
         const unsigned long long address{ 0 };
         const unsigned long long value{ 0x5352564641494C32ULL };
         __asm__ volatile("movq %0, (%1)" : : "r"(value), "r"(address) : "memory");
@@ -32,11 +34,11 @@ int main() noexcept {
     for (;;) {
         Zos::ABI::IpcMessage request{};
         if (!ReceiveMessage(request_port, request)) return 13;
-        if (request.Type != Zos::ABI::SystemServiceProbeRequest)
+        if (request.Type != Zos::User::SystemService::ProbeRequest)
             continue;
 
-        const unsigned long long transformed = request.Data[0] ^ Zos::ABI::SystemServiceTransformMask;
-        if (!SendMessage(reply_port, Zos::ABI::SystemServiceProbeReply, transformed, request.SenderProcessId, g_Bootstrap.Service, request.Data[1]))
+        const unsigned long long transformed = request.Data[0] ^ Zos::User::SystemService::TransformMask;
+        if (!SendMessage(reply_port, Zos::User::SystemService::ProbeReply, transformed, request.SenderProcessId, g_Bootstrap.Service, request.Data[1]))
             return 14;
     }
 }

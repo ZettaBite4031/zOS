@@ -51,7 +51,7 @@ namespace Zos::Kernel::Services {
             .ProcessId = SystemServiceProcessId,
             .ThreadId = SystemServiceThreadId,
             .Startup = ServiceStartupPolicy::Automatic,
-            .BootstrapFlags = 0,
+            .StartupData = 0,
             // This deliberately public probe accepts applications, one per instance.
             .ClientPolicy = Security::SecurityDescriptor::ForKind(Security::PrincipalKind::Application, ServiceConnect),
         };
