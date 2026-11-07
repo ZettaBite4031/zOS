@@ -1,4 +1,4 @@
-# Process security foundation (Step 26)
+# Native security foundation (Step 26 and Era III cleanup)
 
 Every user-mode program may be malicious. Every user-mode service may be fully compromised. A program's name, image format, PID, authorship, and service classification confer no implicit authority.
 
@@ -69,6 +69,14 @@ Every context switch eagerly saves/restores the full 512-byte legacy x87/MMX/SSE
 
 Supported synchronous user exceptions, including divide, debug, stack, alignment, x87, and SIMD exceptions, terminate the process. NMI, double fault, machine check, and kernel-mode exceptions retain system fault handling. Architecture vector/error details are retained in fault records.
 
+## Preemption and owner death
+
+Shared PMM, heap, virtual-allocation, and page-map mutation entrypoints now retain BSP exclusion through each ownership/metadata transaction. Protected structural walks cannot race a scheduled mutator. A protected syscall alone cannot protect a different kernel allocation that was interrupted earlier; the reusable allocator boundary is protected too. These operations do not block or schedule. Nested scopes preserve the original IF state; they are not SMP locks and individual-operation latency still needs attention as workloads grow.
+
+A thread tracks all owned mutexes. Normal exit and contained user faults detach and permanently abandon those mutexes, wake all current waiters without ownership, and make future waits report `ABI::WaitStatus::Abandoned`. `WaitForObjectStatus` distinguishes that outcome; the Boolean wrapper returns false. There is no operation to declare the protected data repaired or make the mutex reusable. A compromised live owner can still deny cooperation within its delegated resources.
+
+Exhausted handle slots remain permanently unusable, but an empty retired slot is valid table state and does not block `CloseAll`. Section page lookup rejects the first invalid index as well as larger values. Regression tests cover these boundaries, multiple owned mutexes, normal/faulted owner death, and late waiters.
+
 ## ABI and validation
 
 `QueryProcessSecurity` (native syscall 16) copies a versioned 64-byte, fully initialized snapshot of the current process only. The buffer size must match exactly. Reserved words are zero; there are no kernel pointers, token handles, mutation operations, or cross-process identity-query authority.
@@ -76,21 +84,21 @@ Supported synchronous user exceptions, including divide, debug, stack, alignment
 Run:
 
 ```bash
-python3 Tools/TestSecurityPolicy.py --sanitize
-./Build.py build
-./Build.py verify
-python3 Tools/SmokeTest.py --configuration Debug --timeout 30
-./Build.py build Configuration=Release
-./Build.py verify Configuration=Release
-python3 Tools/SmokeTest.py --configuration Release --timeout 30
+python3 Tools/VerifyDevEnv.py
+python3 Tools/Verify.py --host-only
+python3 Tools/Verify.py --tests Full Core
 ```
 
-The host suite executes the production access-check code. Ring 3 probes test direct syscalls, forged identity claims, restricted capabilities, invalid buffers, finite resource limits, process cleanup, isolated FP state under timer preemption, hostile service traffic, divide-fault containment, and rejection of unsupported AVX/protection-key instructions.
+The checked-in host suite executes the production access-check code at both optimization levels with sanitizer support. Host tooling tests cover unexpected emulator exits and build/verification contracts. The full boot suite includes allocator preemption stress, section boundaries, safe handle retirement, and mutex abandonment; Core intentionally omits those integration examples. Successful smoke requires a live guest through the deadline as well as milestones and no fatal diagnostic. Ring 3 probes test direct syscalls, forged identity claims, restricted capabilities, invalid buffers, finite resource limits, process cleanup, isolated FP state under timer preemption, hostile service traffic, divide-fault containment, and rejection of unsupported AVX/protection-key instructions.
 
 ## Explicit limits
 
 Accounts, passwords, external authentication, impersonation, token duplication, mutable policies, capability revocation, handle transfer, public service discovery, and multi-client brokering are not implemented. Existing handles keep their granted rights for their lifetime. Kernel-selected embedded images remain the executable source; no native user exec/create-process or external ELF/PE loading syscall exists yet.
 
+Service supervision currently records peer death but does not close endpoint lifetimes or complete blocked client receives; cancellation/reconnection remains explicit future work. The example service protocol and failure-injection data are private to that example, not public kernel privileges.
+
 Local interrupt exclusion is a BSP serialization mechanism, not an SMP lock. AP execution and concurrent threads in one user address space must not be enabled before adding ownership-safe synchronization and TLB/user-copy rules. Kernel code, full process/image reclamation, malicious kernel modules, device DMA, hardware errata, speculative side channels, authentication, and future compatibility-layer behavior are not proved secure by these tests. Future compatibility entrypoints must derive caller identity from kernel execution context and use this same grant/use contract.
 
 Design references: [NIST reference monitor](https://csrc.nist.gov/glossary/term/reference_monitor), [Saltzer and Schroeder](https://web.mit.edu/saltzer/www/publications/protection/Basic.html), and [Intel architecture manuals](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html).
+
+The next [module contract](Modules.md) requires bounded parsing/relocation, final memory permissions, owned rollback/publication, and explicit admission for privileged code. Kernel/driver modules expand the trusted computing base; format metadata and claimed privileges cannot authorize themselves. Security gates apply when an attack surface is introduced, regardless of later roadmap hardening milestones.

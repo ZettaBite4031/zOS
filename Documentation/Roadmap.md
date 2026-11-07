@@ -2,16 +2,15 @@
 
 This roadmap is directional rather than contractual. Each numbered Step is intended to be a concrete feature milestone with an observable completion condition. Later Steps may move when implementation teaches us something new.
 
-**Current repository baseline (after inter-era cleanup):**
+**Current repository baseline:**
 
 ```text
-Era I:  Execution Foundation — complete (Steps 1–16)
+Era I: Execution Foundation — complete (Steps 1–16)
 Era II: Native Userspace — complete (Steps 17–20)
-Inter-era architectural cleanup — complete
-Step 20 complete: First City
+Inter-era cleanup after Step 20 — complete
 Era III: Native Object and Service Model — complete (Steps 21–26)
-Step 26 complete: Process Security Foundation
-Next: Inter-era cleanup & Step 27, Native module loader (Era IV)
+Inter-era cleanup after Step 26 — implemented
+Next: Step 27, Native module loader (Era IV)
 ```
 
 Step numbers refer to **feature milestones**, not commits or file sets. Completion means the milestone's relevant behavior was exercised and verified. This does not imply production readiness, comprehensive hardware support, or full resource reclamation.
@@ -85,7 +84,7 @@ Step numbers refer to **feature milestones**, not commits or file sets. Completi
 - Run three independently loaded, isolated native ELF64 processes.
 - Verify distinct backing for identical user addresses; contain one fatal fault, record another program's normal exit, and prove a third continues under preemption.
 
-## Era III — Native object and service model - CLEANUP PENDING
+## Era III — Native object and service model ✅
 
 ### 21. Kernel object and handle manager ✅
 - Represent kernel-owned resources as typed objects with explicit identity and reference lifetime.
@@ -113,13 +112,15 @@ Step numbers refer to **feature milestones**, not commits or file sets. Completi
 
 ## Era IV — Modules, drivers, and hardware discovery
 
-### 27. Native module loader <- NEXT
+### 27. Native module loader ← NEXT
 - Add imports, exports, relocations, dependency resolution, and version metadata.
 - Establish reusable infrastructure for DLLs, drivers, and compatibility modules.
+- Meet the [module contract](Modules.md): bounded parsing/dependencies, coordinated reservations, final permissions, versioned ABI, and transactional rollback/publication.
 
 ### 28. Kernel driver module format
 - Load privileged driver modules independently from the kernel image.
 - Add an explicit versioned driver ABI.
+- Define privileged-code admission/authentication policy before accepting external kernel code; driver metadata cannot grant its own authority.
 
 ### 29. Boot-module package
 - Let UEFI load the minimum storage-critical modules beside the kernel.
@@ -343,7 +344,9 @@ Step numbers refer to **feature milestones**, not commits or file sets. Completi
 ### 88. Crash dumps and diagnostics
 - Add kernel/process dumps, structured logging, symbol support, and useful diagnostics.
 
-### 89. Security hardening
+### 89. Broader security hardening
+
+Security requirements belong to the feature that introduces the relevant authority or attack surface. Step 26, module/driver admission, DMA, network parsers, compatibility, installation, and updates each need their own security gates; this Step is not permission to defer them.
 - Add module/driver signing policy, ASLR, exploit mitigations, sandboxing, and stronger capability controls.
 
 ### 90. Daily-driver zOS
@@ -362,6 +365,20 @@ This work did not add a numbered feature milestone; it prepared the kernel for E
 - Add a noninteractive QEMU smoke test for native runtime, First City, and permanent runtime milestones.
 
 The cleanup preserved externally observable bring-up behavior. Terminated process resource reclamation, SMP-safe synchronization, blocking/idle scheduling, and full UEFI loader restructuring are **not** considered completed by the cleanup.
+
+## Inter-era cleanup after Step 26
+
+This pass preserves the native architecture while closing reproduced correctness gaps:
+
+- Serialize shared allocator/page-map operations against current BSP preemption.
+- Correct section bounds and exhausted handle-generation cleanup.
+- Track mutex ownership and wake normal/faulted owners' waiters as abandoned, without granting ownership.
+- Restore production policy host tests; make smoke verdicts reject unexpected emulator exits and retain complete logs.
+- Centralize native image build/embed/verify metadata, separate Full/Core profiles, and apply target/safety flags to C and C++.
+- Separate the example service protocol from the public bootstrap ABI, remove stale source fragments, and codify the existing compact style.
+- Refresh current-state documentation and record module transaction/ABI/trust entry conditions.
+
+This does not implement full process reaping, SMP, public executable loading, dynamic modules, service reconnection, or multi-client IPC. See [Development](Development.md) for the acceptance matrix and [Security](Security.md) for present limits.
 
 ## Future research — native zOS filesystem
 

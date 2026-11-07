@@ -2,6 +2,8 @@
 
 This document records long-term driver and I/O decisions. Most of this infrastructure does not exist yet.
 
+The current native process/object/service foundation is through Step 26 and the Era III cleanup. Future work described here must preserve the [security contract](Security.md) and satisfy the [module admission/ABI contract](Modules.md) where relevant. Caller identity comes from kernel execution context, and translation or driver metadata grants no implicit authority.
+
 ## Driver philosophy
 
 Drivers should be loadable modules selected from hardware and dependency information.

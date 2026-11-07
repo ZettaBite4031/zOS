@@ -1,137 +1,112 @@
-# zOS Development
+# Development
 
-This document describes the current repository, development toolchain, build commands, and verification workflow after the inter-era cleanup following Step 20.
+This is the development workflow after Step 26 and the Era III cleanup. Native module loading is the next feature milestone.
 
-## Tested host
+## Host and toolchain
 
-The primary development host is Ubuntu 22.04 under WSL2, x86-64, with the repository in the Linux filesystem (for example, `~/Projects/zOS`). Building from `/mnt/c/...` is discouraged because Windows-mounted filesystems can be slower and less predictable for Linux tooling. Native Ubuntu may work but is not the primary verified setup.
-
-## Toolchain and setup
-
-`Tools/SetupDevEnv.sh` prepares repository-local state under `.zos/`:
-
-- LLVM / Clang 22.1.8
-- SCons 4.10.1
-- supporting QEMU, OVMF, GDB and Python tooling
-
-`.zos/` is local developer state and must not be committed.
+The supported setup is x86-64 Ubuntu 22.04, including WSL2. Keep the repository in the Linux filesystem rather than under `/mnt/` for reliable build performance. Python **3.10 or newer** is required, including for Source Atlas's slotted dataclasses. An activated Conda environment may supply Python for host tools, but setup creates the repository-local SCons environment with Ubuntu's `/usr/bin/python3`.
 
 ```bash
-chmod +x Tools/SetupDevEnv.sh
 ./Tools/SetupDevEnv.sh
+python3 Tools/VerifyDevEnv.py
 ./Tools/SetupDevEnv.sh --verify-only
-# Alternatively:
-./Tools/VerifyDevEnv.py
-# Re-download LLVM when required:
-./Tools/SetupDevEnv.sh --force-llvm
 ```
 
-## Build and run commands
+Setup pins **LLVM 22.1.8** and **SCons 4.10.1**, installs host packages, creates `.zos/Toolchain/bin`, discovers a matching 2 MiB/4 MiB OVMF code/variables pair, and records manifest schema 1. Newly downloaded LLVM archives must match the pinned SHA-256 digest and pass release-signature verification before extraction. Firmware code and variables are selected together, not independently across incompatible sizes.
+
+`Toolchain.Load` validates manifest structure, configured files, and firmware pairing for build/run operations. `VerifyDevEnv.py` additionally executes the configured facade tools and validates actual LLVM/SCons versions and Python minimum; it does not infer tool versions from PATH or trust reported manifest strings. Setup's verification path invokes that same verifier. QEMU/OVMF versions are recorded by setup but are supplied by the host distribution rather than exact release pins.
+
+## Build, run, and debug
 
 ```bash
 ./Build.py build
-./Build.py build -j8
-./Build.py build Configuration=Release
 ./Build.py verify
 ./Build.py run
 ./Build.py debug
-./Build.py debug GdbPort=1235
-./Build.py clean
+./Build.py build Configuration=Release
+./Build.py debug Configuration=Debug Tests=Core GdbPort=1234
 ```
 
-Debug is the default configuration. `debug` builds the image, starts QEMU paused with its GDB server, attaches GDB to `Kernel.elf`, and breaks at `KernelMain`; the default port is `1234`.
+Debug adds `-O0 -g -fno-omit-frame-pointer`; Release adds `-O2 -g` and retains debug symbols. Both support C++23 and explicitly supported C17 translation units. Target, freestanding, warning, red-zone, and SIMD restrictions are shared through `CCFLAGS` where appropriate; language-specific flags stay in `CFLAGS`/`CXXFLAGS`.
 
-Run the automated boot regression test with:
+UEFI builds use the Microsoft x64 ABI and COFF/EFI subsystem. Kernel/native user images use ELF64 AMD64 and the SysV C++ ABI. Kernel code has no hosted runtime, RTTI, exceptions, red zone, or compiler FP/SIMD register use. The user runtime has its own startup and memory primitives. Ordinary kernel `new` failure is fatal; deliberate recoverable allocation uses the explicit fallible interfaces.
+
+`BuildSystem/UserImages.py` is the single image registry. It determines source directories, variant definitions, symbol names, verification, and embedding order. Relative source paths and original extensions remain in object names, so nested `Main.cpp` files and `Foo.c`/`Foo.cpp` cannot silently overwrite each other. Per-program SConscript files are no longer needed.
+
+## Profiles and outputs
+
+`Tests=Full` remains the default. Its output root is `Output/<Configuration>/AMD64/`. `Tests=Core` uses `Output/<Configuration>/AMD64/Core/`, preventing profile switching from reusing the wrong kernel or firmware store.
+
+Full builds include FirstProgram, CityExit/CityFault/CitySurvivor, ObjectTest, WaitTest, SectionTest, IPCTest, SystemService, ServiceClient, and SecurityProbe. Core builds embed only SystemService, omit integration sources, and retain foundational initialization/self-checks and service startup. Core is an explicit development profile, not production readiness.
+
+Each output root contains:
+
+```text
+Boot/UEFI/BOOTX64.EFI
+Kernel/Kernel.elf
+Kernel/Generated/UserImages.cpp
+User/<Image>/<Image>.elf
+Verification/*.stamp
+ESP/EFI/BOOT/BOOTX64.EFI
+ESP/zOS/Kernel.elf
+Firmware/OVMF_VARS.fd
+Smoke/Boot.log
+Debug/Qemu.log
+```
+
+Firmware stores are prepared on run/debug/smoke. `Debug/Qemu.log` is produced by the debugger workflow; `Smoke/Boot.log` retains the complete headless transcript. `.zos/`, output files, SCons signatures, Python caches, and editor-local files are not repository source.
+
+## Acceptance workflow
 
 ```bash
-python3 Tools/SmokeTest.py --configuration Debug
-python3 Tools/SmokeTest.py --configuration Release
-python3 Tools/SmokeTest.py --configuration Debug --timeout 60
+python3 Tools/Verify.py --host-only
+python3 Tools/Verify.py --tests Full Core
 ```
 
-The smoke test builds the requested configuration, starts QEMU headlessly, captures boot diagnostics, and checks for the native runtime, First City, and permanent runtime success markers while rejecting kernel fatal diagnostics. The guest intentionally remains running; a QEMU timeout is expected, provided all required milestones were observed. The smoke test is not a comprehensive stress or real-hardware test.
+The first command needs a host C++23 compiler and runs Python/SCons/shell syntax checks, host tooling regressions, and the production security-policy suite at `-O0` and `-O2` with undefined-behavior/bounds sanitizers. The configured Clang facade is preferred when available; `CXX` or `--cxx g++` selects an explicit host compiler command.
 
-## Build outputs
+The second additionally validates actual pinned tool versions, then builds, verifies image formats, and boots both Debug/Release profiles. `--configuration Debug` selects one configuration; `--timeout 45` permits a slower emulator. `--skip-environment-check` explicitly skips version validation for a development experiment; record the actual tool versions, and do not label that run pinned-toolchain acceptance.
 
-Generated files live under:
+Individual checks remain available:
 
-```text
-Output/<Configuration>/AMD64/
-├── Boot/UEFI/BOOTX64.EFI
-├── Kernel/Kernel.elf
-├── User/FirstProgram/FirstProgram.elf
-├── User/CityExit/CityExit.elf
-├── User/CityFault/CityFault.elf
-├── User/CitySurvivor/CitySurvivor.elf
-├── ESP/EFI/BOOT/BOOTX64.EFI
-├── ESP/zOS/Kernel.elf
-└── Verification/
+```bash
+python3 Tools/TestSecurityPolicy.py --sanitize
+python3 Tools/Tests/Tooling.py
+python3 Tools/SmokeTest.py --configuration Debug --tests Full --timeout 30
+python3 Tools/SmokeTest.py --configuration Release --tests Core --timeout 30
 ```
 
-Object and generated-source subdirectories may also appear. QEMU boots using the staged ESP tree and OVMF.
+Smoke builds the matching profile unless `--skip-build` is given. Success requires all selected milestones, no fatal diagnostic, and a guest that remains alive through the finite deadline. Any unexpected QEMU exit, including exit status zero, fails because no normal shutdown protocol currently exists. The test terminates its emulator process group at the deadline and keeps the full log; terminal output is only a tail.
 
-## Separate target environments
+Format verification establishes EFI/ELF target/subsystem and required entry symbols. It does not execute the guest. Full kernel regressions additionally cover allocators and preemption pressure, section bounds/quotas and permissions, safe handle generation retirement, typed/rights checks, blocking/wake behavior, normal/faulting mutex owner death and late waiters, native IPC/services, hostile identity/buffer/capability probes, legacy FP isolation, and fault containment.
 
-`SConstruct` sets up distinct UEFI, kernel and native userspace construction environments in `BuildSystem/Environments.py`.
+The committed GitHub workflow runs the selected Debug/Release Full/Core matrix with pinned action revisions and retains setup/verification/boot logs. A locally passing run does not mean the remote workflow has already executed. Keep hardware/SMP coverage separate from this single-CPU QEMU matrix.
 
-### UEFI application
+## Organization and coding rules
 
-The loader is compiled for `x86_64-pc-win32-coff`, freestanding C++23 and the UEFI ABI (`-fshort-wchar`), without host runtime dependencies. LLD's COFF linker produces a PE32+ EFI application with `EfiMain` as its entry point.
+- Use four spaces, attached braces, PascalCase types/APIs/public record fields, `m_` private fields, and snake_case locals/parameters. Match neighboring compact signatures, one-line accessors, and early guards. Break expressions when clarity requires it; do not mechanically inflate them.
+- Use `.hpp`/`.cpp` concept names within ownership directories. `Semaphore.cpp` implements semaphores; avoid generic utility drawers, speculative interfaces, and one-method file proliferation.
+- Prefer explicit dependencies, ownership tokens, typed error enums, `noexcept` boundaries, and `[[nodiscard]]` results where dropping a result loses useful state/error information. Use modern freestanding C++ when its runtime cost and lifetime are understood.
+- Preserve typed addresses and checked arithmetic at boundaries. Do not turn kernel pointers or caller-provided identity claims into public authorization APIs.
+- Treat every user program and service as compromised-capable. Initial delegation, later capability use, process termination, object reference lifetime, and actual reclamation are different contracts.
+- Keep BSP interrupt exclusion explicit. No allocation path may block/schedule while holding it; enabling SMP or concurrent user threads requires new synchronization, TLB, and user-copy rules first.
+- Use UTF-8/LF, terminal newlines, and clean trailing whitespace. `.editorconfig` records mechanical rules; no repository-wide reflow is required.
 
-### AMD64 kernel
+Integration fixtures live privately beside their tests and retain scheduler-referenced objects. `KernelRuntime` owns permanent subsystem state. New tests belong at the narrowest useful boundary, with full boots for entry/ABI/scheduling/memory changes and focused host tests for pure policy/tool behavior. Keep runtime invariant failures active when a profile omits integration examples.
 
-The kernel is compiled for `x86_64-unknown-none-elf`, freestanding C++23, without exceptions, RTTI, stack protector, hosted startup, PIC or PIE. It uses `-mno-red-zone` and avoids MMX/SSE use in the baseline execution environment, with warnings promoted to errors. LLD produces a static ELF64 image from `Kernel/Linker.ld` with entry symbol `KernelEntry`.
+## Documentation and commits
 
-### Native user executables
+A change is complete when code, relevant failure tests, and implemented-state documentation agree. Update Architecture, Security, Development, and the README when their contracts change. Roadmap numbers describe feature milestones, not commits. Planned module/driver/compatibility behavior must remain labeled as planned.
 
-`User/Runtime` is the small, separately compiled userspace support library. `BuildSystem/UserImages.py` consolidates native user ELF build rules and runtime-object reuse, while `SConstruct` wires the FirstProgram regression executable and the three City variants into the build. A generalized kernel embedding generator packages the resulting ELF files into the kernel for early bring-up. Embedded binaries are a temporary image source, not a requirement of the general process-launching model.
+Use concise imperative commit titles and reviewer-oriented descriptions. Separate behavior changes from mechanical hygiene where practical. Do not create an arbitrary project license during cleanup; licensing remains an explicit maintainer decision before expanding external contributions.
 
-The first user programs are static AMD64 ELF64 executables linked at fixed virtual addresses. The loader enforces segment permissions and expects a freestanding ABI. They do not rely on dynamic libraries or a host libc. User-image build flags differ from kernel flags where appropriate; the native C++ runtime provides `_start` and other required helpers.
+## Source accounting
 
-## Debug and Release
-
-Debug currently adds `-O0 -g -fno-omit-frame-pointer`. Release adds `-O2 -g`; Release still retains debug symbols. Build and smoke-test both configurations after changes that affect calling conventions, memory maps, scheduling or executable startup.
-
-## Verification layers
-
-**Build-time format verification** checks the EFI application format/subsystem, the kernel ELF64 format and `KernelEntry`, and each native user ELF format and `_start` symbol.
-
-**Kernel self-tests** verify allocator operations, W^X and page-table behavior, boot-memory reclamation, memory-metadata promotion, exception entry, CPU-local access, scheduling and timer preemption, per-process memory isolation, user syscall return, native C++ startup/shutdown, normal exit, fatal CPL3 page-fault containment, and survival of unrelated processes.
-
-**QEMU smoke testing** checks that the integrated boot reaches expected milestones. A successful smoke run does not replace code review, failure-path tests, extensive concurrency stress, or physical-hardware validation.
-
-## Initialization, tests, and fixtures
-
-After the inter-era cleanup, code is organized by responsibility:
-
-```text
-Kernel/Initialization/          # State establishment, dependency ordering, boot orchestration
-Kernel/Tests/                   # Bring-up and regression test cases
-Kernel/Tests/Fixtures/          # Long-lived test-only process and thread ownership
-Kernel/Processes/               # Process lifecycle and reusable launching
-Kernel/Executables/             # Executable image view and ELF loading
-Kernel/Architecture/AMD64/      # CPU-specific entry, interrupts, mapping and instructions
+```bash
+python3 Tools/SourceAtlas.py
+python3 Tools/SourceAtlas.py --area kernel --depth 3
+python3 Tools/SourceAtlas.py --format json --snapshot .zos/source-baseline.json
+python3 Tools/SourceAtlas.py --compare .zos/source-baseline.json
 ```
 
-Tests still run during bootstrap. Their ownership is deliberately separate from production kernel services, but test processes and their resources must remain alive if scheduler or diagnostic references remain. The current kernel does not yet have safe general teardown or reclamation of terminated user process resources.
-
-## Coding direction
-
-Prefer explicit dependencies, ownership, error enums, clear architectural boundaries, deliberate failure paths, and regression tests for critical invariants. Use compact freestanding C++ rather than framework-style abstractions. Avoid speculative interfaces, generic helper repositories, surprising allocation, exceptions in kernel control flow, and assumptions that a local interrupt mask is sufficient for SMP synchronization.
-
-The low-level runtime uses consolidated AMD64 helpers where appropriate. A launch failure state is explicit, but partial-resource rollback is not yet a universal guarantee. When modifying lifecycle logic, distinguish process termination, thread descheduling, object reference lifetime, and reclamation.
-
-## Commit discipline
-
-Keep milestone commits easy to scan:
-
-```text
-Add native multiprocess execution
-
-- Add reusable user process launching
-- Build and embed independent ELF64 applications
-- Verify memory isolation and process lifecycle behavior
-- Confirm scheduling survives normal exits and fatal user faults
-```
-
-Save longer retrospectives for release or Era-level documentation rather than turning ordinary commits into changelogs.
+Source Atlas distinguishes physical code/comment/blank lines, overlays mixed lines without double-counting, and groups by subsystem ownership. Counts are maintenance evidence, not a reason to split cohesive files or reward compressed code.

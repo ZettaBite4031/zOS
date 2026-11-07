@@ -1,114 +1,89 @@
-# zOS Architecture
+# Architecture
 
-This document describes the architecture implemented through Step 20, the inter-era cleanup that followed it, and the boundaries future subsystems should preserve. Planned systems are identified as such; this is not a claim that the whole desktop OS exists.
+This document describes the native kernel through **Step 26 and the Era III cleanup**. Step 27, native module loading, is next. Filesystems, general device drivers, networking, a desktop, and foreign executable compatibility remain planned work.
 
-## Identity
+## Identity and ownership
 
-zOS is a native AMD64 operating system booting exclusively through UEFI. It is an original, NT-inspired hybrid-kernel design, not an NT clone or a Unix kernel. The relevant influences are mechanism/policy separation, explicit process and thread objects, typed resources and handles, layered I/O, higher-level Executive facilities, and user-mode services where appropriate.
+zOS is an independent, NT-inspired operating system. Its native process, object, memory, scheduling, and service model is the foundation; later Windows/Linux compatibility translates onto those facilities.
 
-## Implemented boot-to-runtime path
+`KernelRuntime` is the permanent ownership root for boot, memory, architecture, platform, time, processes, scheduling, userspace, and services. It keeps subsystem state alive; ordinary code receives explicit dependencies rather than using it as a service locator. Files represent concepts and directories represent subsystem ownership. Keep both giant catch-all files and pattern-driven tiny abstractions out of the design.
 
-```text
-UEFI firmware
-    ↓
-BOOTX64.EFI → ELF64 Kernel.elf → versioned BootEnvironment handoff
-    ↓
-KernelEntry / physical and virtual memory bootstrap
-    ↓
-Kernel-owned page tables, guarded permanent stack, heap and metadata
-    ↓
-GDT / TSS / IDT, ACPI / MADT, CPU features, APIC and clock
-    ↓
-GS-based processor-local state / kernel process / threads
-    ↓
-Round-robin scheduler and timer-driven preemption
-    ↓
-Isolated per-process CR3 roots and CPL3 entry
-    ↓
-Native SYSCALL / SYSRET and ELF64 user executable loading
-    ↓
-Minimal native C++ user runtime and independent process exit/fault handling
-    ↓
-First City: three simultaneously runnable native processes
-    ↓
-Permanent kernel runtime
-```
+## Boot to runtime
 
-Initialization advances through explicit kernel phases, verified by bring-up tests. The cleanup after Step 20 separated test cases into `Kernel/Tests/` and test ownership into `Kernel/Tests/Fixtures/` while keeping permanent kernel infrastructure in `KernelRuntime`. The bootstrap still runs these tests deliberately. This is not yet an opt-in or production-disabled test harness.
+The UEFI loader validates and loads the kernel ELF, prepares a stack and a versioned firmware-independent handoff, obtains the final memory map, and exits boot services. Kernel initialization validates/internalizes that handoff, establishes physical/bootstrap memory, installs AMD64 descriptor/interrupt state, constructs permanent mappings, and switches to a permanent kernel stack.
 
-## Memory
+Platform initialization establishes ACPI/MADT, CPU capabilities, Local APIC, HPET/monotonic time, and timer delivery. The kernel process and BSP scheduler then establish thread/context ownership and preemption. Native syscall entry and user-fault policy are bound before the automatic user-mode service starts. The default full profile runs integrated regressions; both profiles enter the permanent runtime, which polls service supervision and waits for interrupts.
 
-The physical memory manager controls managed pages after the firmware handoff and reclamation of eligible boot-services memory. Bootstrap metadata is promoted to permanent storage. Runtime processes have independent page-table roots (CR3); upper-half kernel mappings can be shared, while user mappings are private. The still-low-linked kernel image requires transitional lower-half supervisor mappings within process address spaces.
+The loader's unexpected-return fallback executes HLT in a nonreturning loop. It is not a normal kernel shutdown path.
 
-The kernel enforces meaningful mapping permissions: executable user segments are not writable, writable data and stacks are non-executable, user addresses require user-accessible mappings, and stack guards are unmapped. Mapping and metadata validation logic have separate translation-unit boundaries after cleanup; they remain part of the same underlying page-map ownership model.
+## Memory and BSP serialization
 
-First City confirms that different processes can map the **same user virtual addresses** to **different physical backing**. It does not imply shared memory, copy-on-write, demand paging, or arbitrary memory mapping by applications. Those are future milestones.
+The PMM controls ownership tokens for physical backing, with explicit allocation/release and boot-memory reclamation. Bootstrap metadata is promoted to permanent storage. The heap owns its arena/backing and validates allocations; the virtual allocator owns address reservations separately from physical backing and page mappings.
 
-The kernel should preserve the invariant that newly created kernel mappings needed by running processes are visible in their address spaces. Updating shared upper-half page-table structures and introducing new top-level branches require deliberate synchronization policies as virtual memory grows.
+Every isolated process has an independent page-table root. Upper-half kernel branches are shared; transitional lower-half supervisor mappings reproduce the still-low-linked kernel image. Kernel code/data, user code/data, and stacks have deliberate permissions and unmapped guards. Translation combines U/S and R/W restrictions across all ancestors and NX restrictions at any level. User copies prevalidate the complete range and retain local exclusion through the copy.
 
-## CPU, interrupts, and time
+Shared PMM/heap/virtual-allocation mutations and page-table construction/mutation use nested local interrupt exclusion at reusable entrypoints. Structural walks that can encounter mutable mappings/metadata are also protected. This prevents an interrupted kernel allocation from being re-entered by a scheduled process. Individual operations release exclusion before the next load/copy phase; an entire executable launch is not one interrupt-disabled transaction. `SwitchTo`/`Activate` retain their explicit IF-clear precondition.
 
-On the bootstrap processor, zOS discovers AMD64 CPU features, enumerates platform ACPI and MADT information, configures Local APIC/x2APIC where available, and quiesces the legacy 8259 PIC. It establishes an interrupt-vector policy, kernel exception handling, and a timer interrupt used for scheduling.
+This is a **BSP serialization contract**, not SMP synchronization. Allocation paths do not block or schedule while they hold exclusion. Heap, reservation metadata, page tables, and PMM call into one another; SMP work must design their ownership and lock ordering before replacing these scopes with locks. Time spent scanning or copying inside an individual allocator still affects interrupt latency. A future allocator redesign may shorten it without weakening atomicity.
 
-HPET provides a calibration reference; invariant TSC is preferred for monotonic runtime time where supported. Processor-local GS state records the running thread, entry-stack pointer, and local scheduler. Interrupt entry and paging validation have been separated into dedicated implementation units; the shared architectural contracts remain unchanged.
+Sections own zeroed backing pages and a maximum protection set. Per-process views retain section references, reserve their own addresses, and enforce 64-view/4096-page limits. Existing static images and stacks use a separate fixed-image layout; future modules must coordinate all reservations and guards rather than assume those ranges never overlap. COW, demand paging, mapped files, and a general anonymous user allocator are not implemented.
 
-`SYSCALL` transitions onto a kernel-owned thread stack without dereferencing an untrusted user stack. `SYSRET` restores validated user state. Architecture entry creates a syscall request while `Kernel/SystemCalls/` handles native dispatch. `SWAPGS` is used on user/kernel privilege transitions where required.
+## Execution and scheduling
 
-The current runtime is single-processor. Merely masking interrupts is not a future SMP lock; cross-CPU object and scheduler operations will need explicit synchronization.
+A process has a PID, immutable security token, lifecycle state, address space, handle table, view collection, thread membership, and exit/fault records. PID 0 borrows the active kernel map. User processes own isolated maps and currently permit one user thread each.
 
-## Processes and threads
+Thread states are `Ready`, `Running`, `Blocked`, and `Terminated`. A thread owns or borrows a kernel stack, carries saved CPU state, and belongs to one process. The BSP scheduler maintains a round-robin ready queue. Wait queues detach blocked threads from runnable rotation and requeue them on wake. Context switches update CR3, TSS RSP0, processor-local current ownership, and the syscall entry stack.
 
-`Process` owns or references a PID, lifecycle state, address space, thread membership, and separate normal-exit and fatal-fault records. PID 0 is the kernel process and borrows the kernel page map. Isolated processes own distinct address spaces.
+Every switch eagerly preserves legacy x87/MMX/SSE state. Unsupported XSAVE-managed/user-visible state features remain disabled. There is no lazy FP owner. The kernel is compiled without FP/SIMD register use.
 
-A `Thread` has a kernel stack, saved context, scheduler state, and exactly one owning process. Current execution states are `Ready`, `Running`, and `Terminated`. The scheduler maintains a round-robin ready queue and switches CR3 and TSS `RSP0` as necessary. Blocking/waiting is not implemented yet.
+Termination is distinct from reclamation. A terminated thread cannot resume, process mappings/handles close, and owned mutexes are abandoned before the thread leaves execution. Process/image/page-table/kernel-stack storage is still retained; final owner-reference release and general reaping are not implemented. Partial launch failures are recorded but full process-launch rollback is not yet universal.
 
-`UserProcessInstance` combines ownership of one isolated process, its main thread and loaded image. The reusable launch path prepares the address space, loads a static executable, configures entry/stack, and registers the thread. Executable bytes are supplied through a non-owning image view, rather than coupling the launcher to embedded kernel storage. The current examples are still embedded, because no filesystem exists.
+## Objects, capabilities, and synchronization
 
-Launcher state explicitly distinguishes success and partial failure; **fully transactional rollback and recycling are not implemented**. Terminating a thread removes it from scheduling and records process completion, but it does not safely reclaim a still-active kernel stack. Current tests retain process objects, stacks, executable backing and page-table resources after termination. The object and handle model must build on that distinction rather than assuming a dead thread immediately implies an unreferenced object.
+Objects have nonreusable monotonic IDs, explicit types, permanent owner references, immutable published security descriptors, and type-specific valid rights. A process handle combines slot and generation. Resolution validates the calling process's table, type, and rights and retains a temporary object reference. Exhausted generations retire slots permanently; empty retired slots remain valid table state and do not prevent cleanup.
 
-## Native userspace
+User identities and services confer no implicit authority. Checked opens use the target object's policy; privileged initial delegation is explicit and closes before first scheduling. See [Security](Security.md) for the full grant/use contract.
 
-The AMD64 native syscall ABI uses `RAX` for syscall number/return value; `RDI`, `RSI`, `RDX`, `R10`, `R8`, and `R9` for up to six arguments; and `RCX`/`R11` as architectural clobbers. A shared zOS ABI definition separates syscall numbering from kernel dispatch and user-mode wrappers.
+Events, semaphores, mutexes, and timers support blocking waits. Mutexes also belong to intrusive per-thread ownership lists. On normal owner exit or contained user fault, all its owned mutexes become permanently abandoned, their waiters wake without receiving ownership, and future waits report abandonment immediately. There is no recovery/reset operation yet: protected data may have been left inconsistent.
 
-The implemented native syscall surface is intentionally small:
+`WaitForObjectStatus` exposes `Satisfied`, `Abandoned`, and `Failed`; the Boolean convenience wrapper is true only for `Satisfied`. This preserves existing successful callers while making owner death distinguishable.
 
-- `GetProcessId`: query the calling process identity.
-- `ExitProcess`: terminate the calling single-threaded user process and preserve its exit status.
+## Native userspace and ABI
 
-The static ELF64 loader validates executable format and segment permissions, installs a user stack and guard page, and establishes a user entry point. The minimal freestanding `User/Runtime` supplies `_start`, C++ static initialization and termination, `main()`, syscall wrappers, and basic memory operations. It does not supply libc, heap allocation for user programs, dynamic modules, TLS, exceptions, a native SDK, or a generic process-creation syscall.
+AMD64 syscall entry uses a kernel-owned stack and never dereferences the untrusted user stack. Native numbers/results use RAX; arguments use RDI, RSI, RDX, R10, R8, R9. RCX/R11 are architectural clobbers. Entry validation, architectural return-state sanitization, native dispatch, and subsystem implementations are separate responsibilities.
 
-The Step 19 regression executable verifies basic user startup, syscall round trips, stack/register preservation, destructor execution, and a normal exit. First City exercises three independent ELFs: one exits with a known status, another faults in CPL3 without taking down the kernel, and a third continues making progress under timer preemption. These are development fixtures, not installed system services.
+The current 17 calls are defined in [ABI/SystemCalls.hpp](../ABI/SystemCalls.hpp):
 
-## Tests and ownership
+| Calls | Responsibility |
+| --- | --- |
+| `GetProcessId`, `ExitProcess` | Current identity label and normal termination |
+| `OpenCurrentProcess`, `OpenCurrentThread`, `CloseHandle` | Checked self-capabilities and closure |
+| `GetProcessIdFromHandle`, `GetThreadIdFromHandle` | Typed identity queries |
+| `WaitForObject`, `SignalEvent`, `ResetEvent`, `ReleaseSemaphore`, `ReleaseMutex` | Blocking synchronization |
+| `MapSection`, `UnmapView` | Capability-limited section views |
+| `SendMessage`, `ReceiveMessage` | Bounded native IPC |
+| `QueryProcessSecurity` | Versioned current-process identity snapshot |
 
-`Kernel/Initialization` owns initialization ordering. `Kernel/Tests` owns the tests themselves, and `Kernel/Tests/Fixtures` holds their long-lived objects separate from permanent subsystem state. This separation does not yet mean fixtures can be safely unloaded: their lifetimes must remain valid while scheduling or diagnostics could reference them.
+The static ELF loader validates bounded file/header/segment/image/stack work, rejects W+X and dynamic/interpreted images, initializes backing, maps permissions, and constructs the guarded stack. `UserProcessInstance` follows Prepare → initial capability/bootstrap provisioning → Start; scheduler publication seals initial provisioning. Kernel-selected embedded images remain the executable source. The user runtime supplies native startup, constructors, termination callbacks/destructors, memory functions, and syscall wrappers; it is not a full libc or standard library.
 
-`Tools/SmokeTest.py` runs a noninteractive QEMU boot of a selected Debug/Release configuration and checks expected runtime, object, IPC, service, and security diagnostic milestones. It complements build-time ELF/PE verification. It does not prove general hardware compatibility, security, or sustained multiprocess stress stability.
+## IPC and services
 
-## Native object, service, and security model (Era III)
+Ports hold bounded fixed-size message queues and receive waiters. The kernel stamps sender PID, principal, and process-instance identity from actual execution context. Payload claims never authenticate the sender.
 
-The object model uses typed kernel-owned objects and process-local validated handles instead of exposing raw kernel pointers to user programs. Important distinct concepts include object identity, reference lifetime, handle ownership, handle generation/stale-handle protection, type validation, and rights checks. An object can outlive a handle, and a terminated process's observable identity can outlive its execution resources.
+The service manager requires kernel management authority to register/start/broker services. Each service has its own bounded supervisor port plus private request/reply ports. READY validation checks queue provenance and stamped identity. Poll work is bounded. An immutable service client policy and pre-execution delegation authorize exactly one client process for the service instance's lifetime.
 
-Steps 21–26 implement typed objects, process-local rights-bearing handles, waitable synchronization, shared sections, bounded IPC, supervised services, and immutable process identities. Checked opens and explicit pre-execution provisioning feed a private handle installer. Handle rights remain authoritative during use. Services have separate control queues and an exclusive client connection per instance.
+The built-in `SystemService` is a deliberately public transform/probe example, not a privileged catch-all. Its example messages and failure-injection startup value live in `User/SystemService/Contract.hpp`; general service bootstrap data remains in `ABI/Services.hpp`. Program-specific `StartupData` is opaque to the kernel and grants no authority.
 
-The [security contract](Security.md) specifies the hostile-userspace threat model, privilege rules, resource limits, eager legacy FP state isolation, and BSP concurrency assumptions. AVX/XSAVE-managed state and user FS/GS base writes remain disabled until fully owned. The next milestone is the native module loader (Step 27).
+Service exit/fault becomes a retained failure record. Restart, discovery, reconnection, multi-client reply isolation, endpoint shutdown/cancellation, and completing waits when a peer dies remain future work. Existing blocked IPC callers must not assume supervision alone completes their operations.
 
-## Modules, drivers, and I/O (planned)
+## Tests and profiles
 
-The future module loader should distinguish logical module **identity** from physical implementation. Native DLLs, privileged driver modules, and compatibility implementation modules may share relocations/imports concepts without sharing trust rules.
+`Tests=Full` is the default in both Debug and Release. Integration cases and their private `constinit` fixtures live together under `Kernel/Tests/Integration/`; no separate `Fixtures/` directory is required. Tests retain objects that scheduler/diagnostic references may still need.
 
-Hardware consumers should depend on standardized capabilities (`BlockDevice`, `NetworkAdapter`, `GraphicsAdapter`, `InputDevice`, `AudioDevice`) rather than vendor-specific classes. Device discovery, driver selection, dependencies, DMA/IOMMU and the storage boot package belong to later Eras. See [Driver and I/O Direction](DriverAndIO.md).
+`Tests=Core` omits integration translation units and historical user regression images. It retains the automatic system service and foundational boot/memory/object/scheduler verification. It is not a claim of a production kernel or a complete dedicated idle/reaping design. See [Development](Development.md) for the exact acceptance matrix.
 
-## Files, namespaces, and compatibility (planned)
+## Next boundaries
 
-Native file objects should not inherit Unix inode semantics by default. Expected concepts include volumes, file and directory objects, streams, metadata, filesystem implementations, and a native object namespace. Windows/Linux paths and module names can later be presented as views over the same native facilities.
+The [module contract](Modules.md) defines Step 27 entry conditions: bounded parsing, coordinated reservations, relocation/final permissions, explicit ABI/version ownership, transactional publication/rollback, and privileged-code admission. Kernel drivers expand the trusted computing base; a module's own metadata cannot authorize that expansion.
 
-Foreign APIs should translate onto native zOS APIs rather than inserting Windows/Linux syscall tables into architecture-entry code or reimplementing a second scheduler, process model, or kernel. See [Native Compatibility](Compatibility.md).
-
-## Repository rule
-
-The repository should grow when implementation requires a genuine ownership boundary:
-
-> A file represents a concept you naturally search for by name. A directory represents an ownership boundary.
-
-Avoid speculative interface hierarchies and generic dumping grounds. Explicit ownership and failure behavior take priority over cosmetic abstraction.
+Hardware consumers will use versioned native capabilities rather than vendor downcasts. See [Driver and I/O Direction](DriverAndIO.md). Foreign executable adapters will use the same native process/object/security machinery; see [Compatibility](Compatibility.md).

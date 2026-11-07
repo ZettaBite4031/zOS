@@ -6,6 +6,8 @@ It is also intended to become one of the operating system's strongest differenti
 
 The goal is not to host miniature copies of Windows and Linux above zOS. The goal is to make foreign software call native zOS facilities through narrow translation layers.
 
+The current native process/object/service foundation is through Step 26 and the Era III cleanup. Future work described here must preserve the [security contract](Security.md) and satisfy the [module admission/ABI contract](Modules.md) where relevant. Caller identity comes from kernel execution context, and translation or driver metadata grants no implicit authority.
+
 ## Core rule
 
 > Compatibility ends at the native zOS API boundary.

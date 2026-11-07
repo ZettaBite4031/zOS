@@ -11,7 +11,7 @@
 ![Language](https://img.shields.io/badge/language-C%2B%2B23-4B6B88?style=flat-square)
 ![Build](https://img.shields.io/badge/build-SCons-4B6B88?style=flat-square)
 ![Toolchain](https://img.shields.io/badge/toolchain-LLVM%2022.1.8-4B6B88?style=flat-square)
-![Status](https://img.shields.io/badge/status-native%20multiprocess%20userspace-C88A36?style=flat-square)
+![Status](https://img.shields.io/badge/status-native%20security%20foundation-C88A36?style=flat-square)
 
 </div>
 
@@ -27,26 +27,20 @@ zOS is experimental. The kernel now boots through UEFI, sets up its own physical
 
 ## Current milestone
 
-**Eras I–III are complete through Step 26: Process Security Foundation.** Native applications and services run with explicit identities and capabilities; see [the security contract](Documentation/Security.md). **Next: Step 27, Native module loader**, beginning **Era IV: Modules, drivers, and hardware discovery**.
+**Eras I–III are complete through Step 26 and the Era III cleanup.** Native applications and services run with explicit identities and capabilities. **Next: Step 27, native module loading**, beginning Era IV. See the [security contract](Documentation/Security.md) and [module entry conditions](Documentation/Modules.md).
 
-Implemented and verified in QEMU/OVMF:
+Implemented and exercised in single-CPU QEMU/OVMF:
 
-- UEFI x64 loader, static kernel ELF64 loading, and versioned, firmware-independent boot handoff
-- Freestanding C++23 AMD64 kernel and permanent kernel-managed memory, heap, stacks, and metadata
-- Physical and virtual memory allocators, W^X mapping enforcement, boot-memory reclamation, and isolated process page tables
-- ACPI/MADT platform discovery, CPU feature discovery, x2APIC, interrupt vector policy, and legacy PIC quiescence
-- HPET-referenced invariant-TSC clock, Local APIC timer, and GS-based processor-local state
-- Kernel threads, cooperative switching, and timer-driven preemptive scheduling on the bootstrap processor
-- Process and thread membership, independent CR3 roots, Ring 3 entry, user stacks with unmapped guards, and fatal user-fault containment
-- Native AMD64 `SYSCALL` / `SYSRET` entry and separate syscall dispatch; current native calls include `GetProcessId` and `ExitProcess`
-- Loading static, freestanding, non-PIE user ELF64 images into isolated processes
-- Minimal C++ userspace runtime with `main()`, startup/termination, static constructors/destructors, basic memory functions, and syscall wrappers
-- A reusable native process launcher and **First City**, which runs three independent executables: one exits, one faults, and one survives
-- A development smoke test that boots QEMU headlessly and checks runtime and First City milestones
+- UEFI x64 boot, static kernel ELF loading, versioned handoff, physical/virtual memory, guarded stacks, and a freestanding C++ allocation/runtime foundation
+- ACPI/MADT discovery, CPU features, Local APIC/x2APIC where available, PIC quiescence, monotonic time, and timer preemption
+- Kernel/user threads, isolated process address spaces, contained synchronous user faults, and recorded normal exits
+- Native 17-call syscall ABI, static user ELF loading, C++ startup/destruction, and independently running native programs
+- Typed objects, checked process handles/rights, nonreusable identities, and safe exhausted-generation retirement
+- Blocking events, semaphores, mutexes, timers, shared sections, and bounded native IPC with kernel-stamped sender identity
+- Supervised user-mode services, immutable tokens/default-deny policies, explicit initial delegation, user-copy checks, resource budgets, and eager legacy FP state isolation
+- BSP allocator serialization under preemption, explicit mutex abandonment on owner exit/fault, reproducible policy/tool tests, and Debug/Release Full/Core boot profiles
 
-This is a **single-processor, experimental foundation**, not a complete desktop or general-purpose application environment. The kernel currently retains process resources after termination. No general user-mode object handles, blocking waits, IPC, filesystems, disk drivers, networking, or desktop services exist yet.
-
-See [the roadmap](Documentation/Roadmap.md) for planned milestones and completion conditions.
+The kernel retains process/image/stack resources after termination. SMP, multiple user threads per process, general reaping, module loading, public exec/service discovery, filesystems, disk drivers, networking, and desktop facilities remain future work. This is an experimental foundation with tested boundaries, not a general-purpose sensitive-workload environment.
 
 ## Design principles
 
@@ -92,37 +86,34 @@ See [Architecture](Documentation/Architecture.md) and [Driver and I/O Direction]
 
 ## Repository layout
 
-The repository contains implemented components, not placeholder directories for speculative features:
-
 ```text
-zOS/
-├── ABI/                         # Native syscall identifiers and contracts
-├── Boot/
-│   ├── Protocol.hpp
-│   └── UEFI/                    # BOOTX64.EFI and kernel handoff
-├── BuildSystem/                # Toolchain and native user-image build helpers
-├── Documentation/
-├── Kernel/
-│   ├── Architecture/AMD64/      # Paging, interrupts, CPU and syscall entry
-│   ├── Diagnostics/
-│   ├── Executables/            # Static ELF loader and image view
-│   ├── Initialization/         # Bring-up orchestration
-│   ├── Memory/
-│   ├── Platform/
-│   ├── Processes/
-│   ├── Runtime/
-│   ├── Scheduling/
-│   ├── SystemCalls/
-│   ├── Tests/                  # Bring-up tests and permanent test fixtures
-│   └── Time/
-├── User/
-│   ├── Runtime/                # Minimal freestanding user C++ runtime
-│   ├── FirstProgram/           # Step 18–19 regression executable
-│   └── CityPrograms/           # Three First City executable variants
-├── Tools/                      # Setup, verification and smoke testing
-├── Build.py
-├── SConstruct
-└── README.md
+ABI/                         Shared native values and contracts
+Boot/UEFI/                   Firmware loader and handoff
+Boot/Protocol.hpp            Firmware-independent boot protocol
+BuildSystem/                 Target environments, toolchain, image registry, QEMU
+Documentation/               Current contracts and long-term direction
+Kernel/
+  Architecture/AMD64/        CPU entry, descriptors, interrupts, paging
+  Boot/                      Handoff validation and internalization
+  Diagnostics/               Kernel diagnostics
+  Executables/               Static ELF loading and image views
+  Initialization/            Dependency ordering and bootstrap orchestration
+  IPC/                       Bounded ports and native message calls
+  Memory/                    Physical/virtual allocation, heap, sections, user copy
+  Objects/                   Identity, references, handles, valid rights
+  Platform/                  ACPI, HPET, platform initialization
+  Processes/                 Lifecycle, tokens, isolated launching
+  Scheduling/                Threads and BSP scheduler
+  Security/                  Immutable identity, policy, capability acquisition
+  Services/                  Service startup, policy, and supervision
+  Synchronization/           Wait queues, events, semaphores, mutexes, timers
+  Tests/Integration/         Cases and private long-lived fixtures
+  Time/                      Monotonic clock and scheduling timer
+  Runtime/                   Kernel C++/memory support and permanent entry
+  Userspace/                 Native entry/fault-policy initialization
+User/Runtime/                Native user startup and API wrappers
+User/*/                      Service example and regression programs
+Tools/                       Setup, verification, smoke, and source accounting
 ```
 
 ## Development environment
@@ -149,7 +140,7 @@ python3 Tools/SmokeTest.py --configuration Release
 ./Build.py clean
 ```
 
-Outputs live under `Output/<Configuration>/AMD64/`. The smoke test builds the selected configuration, starts QEMU without a graphical display, captures the boot log, and verifies that Step 19, First City, and permanent runtime diagnostics appear without a kernel fatal error. It is a bring-up regression test, not exhaustive kernel validation.
+Outputs live under `Output/<Configuration>/AMD64/`. The smoke test builds the selected configuration/profile, starts QEMU headlessly, retains the complete boot log, and requires the selected milestones with no fatal diagnostic. Unexpected emulator exits fail; a healthy guest remains running until the deadline. Run `python3 Tools/Verify.py --tests Full Core` for host checks and both Debug/Release profiles. The default full suite includes the Era III security and cleanup regressions.
 
 See [Development](Documentation/Development.md).
 
@@ -160,7 +151,7 @@ Execution foundation (complete)
         ↓
 Native userspace / First City (complete)
         ↓
-Objects · handles · synchronization · shared memory · IPC · services · security
+Objects · handles · synchronization · shared memory · IPC · services · security (complete)
         ↓
 Modules · drivers · storage · filesystems · networking
         ↓
@@ -178,6 +169,8 @@ Storage-critical drivers should eventually be available from a small boot-module
 - [Architecture](Documentation/Architecture.md)
 - [Long-term Roadmap](Documentation/Roadmap.md)
 - [Development](Documentation/Development.md)
+- [Security](Documentation/Security.md)
+- [Native Module Contract](Documentation/Modules.md)
 - [Native Compatibility](Documentation/Compatibility.md)
 - [Driver, Storage, Networking, and Graphics Direction](Documentation/DriverAndIO.md)
 
