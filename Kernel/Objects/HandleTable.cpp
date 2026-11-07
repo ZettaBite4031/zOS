@@ -155,8 +155,6 @@ namespace Zos::Kernel::Objects {
         Memory::Uint32 occupied{};
 
         for (const auto& entry : m_Entries) {
-            if (entry.Generation == 0) return false;
-
             if (!entry.Occupied) {
                 if (entry.ObjectPointer != nullptr || entry.Rights != NoAccess)
                     return false;

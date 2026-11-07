@@ -2,6 +2,7 @@
 
 #include <Kernel/Objects/Handle.hpp>
 #include <Kernel/Objects/Object.hpp>
+#include <Kernel/Objects/SelfTest.hpp>
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
 
 namespace Zos::Kernel::Security { class CapabilityAccess; }
@@ -74,6 +75,7 @@ namespace Zos::Kernel::Objects {
 
     private:
         friend class ::Zos::Kernel::Security::CapabilityAccess;
+        friend void SelfTest::VerifyFoundation(Processes::Process& subject) noexcept;
 
         [[nodiscard]] HandleError Install(Object& object, AccessMask rights, Handle& output) noexcept;
 

@@ -10,8 +10,8 @@ namespace Zos::Kernel::Memory {
         }
 
         inline constexpr Uint32 KnownSectionAccess{
-            AccessBits(PageAccess::Read) | 
-            AccessBits(PageAccess::Write) | 
+            AccessBits(PageAccess::Read) |
+            AccessBits(PageAccess::Write) |
             AccessBits(PageAccess::Execute)
         };
     }
@@ -32,10 +32,10 @@ namespace Zos::Kernel::Memory {
         if (!physical_memory.IsInitialized() || !physical_memory.IsMetadataAccessPromoted() ||
             !heap.IsInitialized()) return SectionError::InvalidDependency;
 
-        if (page_count == 0 || page_count > MaximumValue / sizeof(PhysicalAllocation)) 
+        if (page_count == 0 || page_count > MaximumValue / sizeof(PhysicalAllocation))
             return SectionError::InvalidSize;
 
-        if (!ValidAccess(maximum_access)) 
+        if (!ValidAccess(maximum_access))
             return SectionError::InvalidAccess;
 
         void* storage{};
@@ -73,7 +73,7 @@ namespace Zos::Kernel::Memory {
             constructed++;
         }
 
-        if (!InitializeObject(ObjectKind)) 
+        if (!InitializeObject(ObjectKind))
             return rollback() ? SectionError::ObjectInitializationFailed : SectionError::RollbackFailed;
 
         m_Pages = pages;
@@ -88,7 +88,7 @@ namespace Zos::Kernel::Memory {
     }
 
     PhysicalAddress Section::Page(Uint64 i) const noexcept {
-        if (!m_Initialized || m_Pages == nullptr || i > m_PageCount) return {};
+        if (!m_Initialized || m_Pages == nullptr || i >= m_PageCount) return {};
         return m_Pages[i].Base();
     }
 
@@ -114,7 +114,7 @@ namespace Zos::Kernel::Memory {
             m_Pages == nullptr || m_PageCount == 0 || !ValidAccess(m_MaximumAccess))
             return false;
 
-        for (Uint64 i = 0; i < m_PageCount; i++) 
+        for (Uint64 i = 0; i < m_PageCount; i++)
             if (!m_Pages[i].IsValid() || m_Pages[i].PageCount() != 1 || m_Pages[i].Base().IsNull())
                 return false;
 

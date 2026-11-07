@@ -64,7 +64,7 @@ namespace Zos::Kernel::Objects::SelfTest {
         process_reference.Reset();
 
         Handle duplicate{};
-        if (Security::CapabilityAccess::Open(subject, process, QueryRight, duplicate) != HandleError::Success || 
+        if (Security::CapabilityAccess::Open(subject, process, QueryRight, duplicate) != HandleError::Success ||
             duplicate == first || process.ReferenceCount() != 3)
             Diagnostics::Fatal("Handle", "multiple handles did not preserve object identity");
 
@@ -94,6 +94,28 @@ namespace Zos::Kernel::Objects::SelfTest {
             Diagnostics::Fatal("Handle", "handle-table close-all accounting failed");
 
         Diagnostics::Write("[zOS/Object] Typed object identity verified.\n");
+
+        // Seed only the otherwise unreachable generation boundary in a local
+        // table; never retire slots in the permanent kernel process table.
+        HandleTable retired{};
+        Handle final{}, live{}, next{};
+        if (retired.Initialize() != HandleError::Success) Diagnostics::Fatal("Handle", "retirement fixture initialization failed");
+        retired.m_Entries[0].Generation = ~Memory::Uint32{ 0 };
+        if (retired.Install(process, QueryRight, final) != HandleError::Success ||
+            retired.Install(thread, QueryRight, live) != HandleError::Success ||
+            retired.Close(final) != HandleError::Success || !retired.Validate() ||
+            retired.Install(process, QueryRight, next) != HandleError::Success || next.Slot() == final.Slot() ||
+            retired.CloseAll() != HandleError::Success || !retired.Validate() || retired.ActiveCount() != 0)
+            Diagnostics::Fatal("Handle", "retired slot corrupted live-handle cleanup");
+        ObjectReference<Object> stale_retired{};
+        if (retired.AcquireAny(final, QueryRight, stale_retired) != HandleError::InvalidHandle)
+            Diagnostics::Fatal("Handle", "retired handle became valid again");
+        for (auto& entry : retired.m_Entries) entry.Generation = 0;
+        Handle full{};
+        if (!retired.Validate() || retired.Install(process, QueryRight, full) != HandleError::TableFull ||
+            retired.CloseAll() != HandleError::Success || full.IsValid())
+            Diagnostics::Fatal("Handle", "fully retired table violated its exhaustion contract");
+        Diagnostics::Write("[zOS/Handle] Exhausted generations retire safely.\n");
         Diagnostics::Write("[zOS/Handle] Rights and type validation verified.\n");
         Diagnostics::Write("[zOS/Handle] Stale generation rejection verified.\n");
         Diagnostics::Write("[zOS/Handle] Reference lifetime verified.\n");

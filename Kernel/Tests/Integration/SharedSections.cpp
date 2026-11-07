@@ -152,6 +152,13 @@ namespace Zos::Kernel::Tests::Integration::SharedSections {
             g_Fixture.ExchangeGate.Initialize(Synchronization::EventResetMode::Manual) != Synchronization::SynchronizationError::Success)
             Diagnostics::Fatal("Section", "failed to initialize shared-section fixture");
 
+        Section empty{};
+        if (!empty.Page(0).IsNull() || g_Fixture.Shared.Page(0).IsNull() ||
+            g_Fixture.Shared.Page(g_Fixture.Shared.PageCount() - 1).IsNull() ||
+            !g_Fixture.Shared.Page(g_Fixture.Shared.PageCount()).IsNull() ||
+            !g_Fixture.Shared.Page(~Uint64{ 0 }).IsNull())
+            Diagnostics::Fatal("Section", "section page-index boundaries failed");
+
         PrepareProcess(runtime, g_Fixture.Producer, ProducerPid, ProducerTid, Contract::Role::Producer);
         PrepareProcess(runtime, g_Fixture.Consumer, ConsumerPid, ConsumerTid, Contract::Role::Consumer);
         PrepareProcess(runtime, g_Fixture.ProtectionProbe, ProtectionPid, ProtectionTid, Contract::Role::ProtectionProbe);
