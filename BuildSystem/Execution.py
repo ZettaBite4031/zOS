@@ -8,8 +8,12 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from Toolchain import Toolchain
 
-def CreateQemuCommand(repo_root: Path, toolchain: Toolchain, config: str, arch: str, *, debug: bool = False, gdb_port: int = 1234) -> list[str]:
+def CreateQemuCommand(repo_root: Path, toolchain: Toolchain, config: str, arch: str, *, debug: bool = False, gdb_port: int = 1234, tests: str = "Full") -> list[str]:
+    if tests not in {"Full", "Core"}:
+        raise ValueError("Tests must be Full or Core.")
     output_directory = repo_root / "Output" / config / arch
+    if tests == "Core":
+        output_directory /= "Core"
 
     esp_directory = output_directory / "ESP"
     variables_path = output_directory / "Firmware" / "OVMF_VARS.fd"

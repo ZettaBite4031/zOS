@@ -104,7 +104,7 @@ def _stop_process_group(process: subprocess.Popen[bytes]) -> None:
     process.wait()
 
 
-def _run_debug_session(repository_root: Path, configuration: str, gdb_port: int) -> int:
+def _run_debug_session(repository_root: Path, configuration: str, gdb_port: int, tests: str = "Full") -> int:
     build_system = repository_root / "BuildSystem"
     sys.path.insert(0, str(build_system))
 
@@ -121,6 +121,8 @@ def _run_debug_session(repository_root: Path, configuration: str, gdb_port: int)
 
     architecture = "AMD64"
     output_directory = repository_root / "Output" / configuration / architecture
+    if tests == "Core":
+        output_directory /= "Core"
     kernel_image = output_directory / "Kernel" / "Kernel.elf"
 
     if not kernel_image.is_file():
@@ -132,7 +134,7 @@ def _run_debug_session(repository_root: Path, configuration: str, gdb_port: int)
     qemu_log_path = debug_directory / "Qemu.log"
 
     toolchain = Toolchain.Load(repository_root)
-    qemu_command = CreateQemuCommand(repository_root, toolchain, configuration, architecture, debug=True, gdb_port=gdb_port)
+    qemu_command = CreateQemuCommand(repository_root, toolchain, configuration, architecture, debug=True, gdb_port=gdb_port, tests=tests)
 
     gdb_command = [
         gdb,
@@ -223,7 +225,8 @@ def main() -> int:
     if build_result != 0:
         return build_result
 
-    return _run_debug_session(repository_root, configuration, gdb_port)
+    tests = _argument_value(arguments, "Tests", "Full")
+    return _run_debug_session(repository_root, configuration, gdb_port, tests)
 
 
 if __name__ == "__main__":

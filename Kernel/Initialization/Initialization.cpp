@@ -1,5 +1,6 @@
 #include <Kernel/Initialization/Initialization.hpp>
 #include <Kernel/Kernel.hpp>
+#include <Kernel/Diagnostics/Diagnostics.hpp>
 
 #include <Kernel/Architecture/AMD64/Initialization.hpp>
 #include <Kernel/Boot/Initialization.hpp>
@@ -24,7 +25,11 @@ namespace Zos::Kernel::Initialization {
             Userspace::Initialize(runtime.Userspace, runtime.Architecture);
             Services::Initialize(runtime);
 
+#if ZOS_INTEGRATION_TESTS
             Tests::Integration::RunBootSuite(runtime);
+#else
+            Diagnostics::Write("[zOS/Tests] Core profile: integration suite omitted.\n");
+#endif
             Runtime::Enter(runtime);
         }
     }
