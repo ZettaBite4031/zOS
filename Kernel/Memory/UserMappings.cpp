@@ -24,7 +24,7 @@ namespace Zos::Kernel::Memory {
             return UserMappingError::InvalidDependency;
 
         const VirtualAllocationError address_error = m_Addresses.InitializeRuntime(Layout::UserDynamicSpan(), heap);
-        if (address_error != VirtualAllocationError::Success) 
+        if (address_error != VirtualAllocationError::Success)
             return UserMappingError::VirtualReservationFailed;
 
         m_PageMap = &page_map;
@@ -76,7 +76,7 @@ namespace Zos::Kernel::Memory {
     }
 
     UserMappings::View* UserMappings::FindView(VirtualAddress base) noexcept {
-        for (View* view = m_ViewHead; view != nullptr; view = view->Next) 
+        for (View* view = m_ViewHead; view != nullptr; view = view->Next)
             if (view->Reservation.IsValid() && view->Reservation.Base() == base)
                 return view;
         return nullptr;
@@ -90,13 +90,13 @@ namespace Zos::Kernel::Memory {
     }
 
     bool UserMappings::RestorePages(const View& view, Uint64 page_count) noexcept {
-        if (m_PageMap == nullptr || !view.SectionReference || 
+        if (m_PageMap == nullptr || !view.SectionReference ||
             !view.Reservation.IsValid() || page_count > view.PageCount)
             return false;
 
         const Section& section = *view.SectionReference;
         const MappingOptions options = MappingFor(section, view.Protection);
-        for (Uint64 page = 0; page < page_count; page++) 
+        for (Uint64 page = 0; page < page_count; page++)
             if (m_PageMap->MapPage(view.Reservation.Base() + page * PageSize, section.Page(view.SectionPageOffset + page), options) != Architecture::AMD64::MappingError::Success)
                 return false;
         return true;
@@ -128,10 +128,10 @@ namespace Zos::Kernel::Memory {
 
         if (!m_Initialized || m_PageMap == nullptr || m_Heap == nullptr)
             return UserMappingError::NotInitialized;
-        
-        if (!output.IsNull()) 
+
+        if (!output.IsNull())
             return UserMappingError::OutputAlreadyMapped;
-        
+
         if (!section.IsInitialized() || section_page_offset > section.PageCount() ||
             page_count == 0 || page_count > section.PageCount() - section_page_offset)
             return UserMappingError::InvalidSectionRange;
@@ -166,7 +166,7 @@ namespace Zos::Kernel::Memory {
         view->SectionPageOffset = section_page_offset;
         view->PageCount = page_count;
         view->Protection = protection;
-        
+
         const MappingOptions options = MappingFor(section, protection);
         Uint64 mapped_pages{};
         for (; mapped_pages < page_count; mapped_pages++) {
@@ -199,7 +199,7 @@ namespace Zos::Kernel::Memory {
 
         if (!m_Initialized || m_PageMap == nullptr || m_Heap == nullptr)
             return UserMappingError::NotInitialized;
-        
+
         if (base.IsNull())
             return UserMappingError::ViewNotFound;
 
@@ -248,7 +248,7 @@ namespace Zos::Kernel::Memory {
     bool UserMappings::Validate() const noexcept {
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
-        if (!m_Initialized || m_PageMap == nullptr || m_Heap == nullptr || !m_PageMap->IsInitialized() || 
+        if (!m_Initialized || m_PageMap == nullptr || m_Heap == nullptr || !m_PageMap->IsInitialized() ||
             !m_Heap->IsInitialized() || !m_Addresses.Validate()) return false;
 
         Uint64 count{};

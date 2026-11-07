@@ -93,9 +93,9 @@ namespace Zos::Kernel::Scheduling::SelfTest {
     }
 
     void PrepareWorker(KernelRuntime& runtime) noexcept {
-        const auto error = g_WorkerThread.InitializeKernel(WorkerThreadId, runtime.Processes.KernelProcess, &WorkerEntry, &runtime, 
+        const auto error = g_WorkerThread.InitializeKernel(WorkerThreadId, runtime.Processes.KernelProcess, &WorkerEntry, &runtime,
             runtime.Memory.Physical, runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap, WorkerStackPages);
-            
+
         if (error != ThreadInitializationError::Success)
             Diagnostics::Fatal("Thread", Thread::Describe(error));
 

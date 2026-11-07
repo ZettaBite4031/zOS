@@ -41,7 +41,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         case 30: // #SX
             fault.Kind = UserFaultKind::ProcessorException;
             return true;
-        
+
         case 6: // #UD
             fault.Kind = UserFaultKind::InvalidOpcode;
             fault.Access = UserFaultAccess::Execute;

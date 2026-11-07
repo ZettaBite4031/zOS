@@ -70,5 +70,5 @@ namespace Zos::Kernel::Diagnostics {
         Halt();
     }
 
-    
+
 }

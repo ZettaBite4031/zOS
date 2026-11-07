@@ -28,7 +28,7 @@ namespace Zos::Kernel::Synchronization::SelfTest {
             manual_event.IsSignaled())
             Diagnostics::Fatal("Event", "manual-reset event semantics failed");
 
-        if (automatic_event.Signal(runtime.Scheduling.BootstrapScheduler) != SynchronizationError::Success || !automatic_event.IsSignaled() || 
+        if (automatic_event.Signal(runtime.Scheduling.BootstrapScheduler) != SynchronizationError::Success || !automatic_event.IsSignaled() ||
             automatic_event.Wait(runtime.Scheduling.BootstrapScheduler) != SynchronizationError::Success || automatic_event.IsSignaled())
             Diagnostics::Fatal("Event", "automatic-reset event semantics failed");
 

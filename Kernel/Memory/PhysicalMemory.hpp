@@ -71,7 +71,7 @@ namespace Zos::Kernel::Memory {
         PhysicalAllocationPreference Preference{ PhysicalAllocationPreference::HighAddresses };
 
         [[nodiscard]] static constexpr PhysicalAllocationConstraints General() noexcept { return {}; }
-        [[nodiscard]] static constexpr PhysicalAllocationConstraints Dma32() noexcept { 
+        [[nodiscard]] static constexpr PhysicalAllocationConstraints Dma32() noexcept {
             PhysicalAllocationConstraints constraints{};
             constraints.MaximumAddress = PhysicalAddress(Dma32AddressLimit);
             return constraints;
@@ -88,7 +88,7 @@ namespace Zos::Kernel::Memory {
         Uint64 MetadataBytes{};
         Uint64 ManagedRegionCount{};
 
-        [[nodiscard]] constexpr Uint64 ReservedPages() const noexcept { 
+        [[nodiscard]] constexpr Uint64 ReservedPages() const noexcept {
             return ManagedPages - FreePages - AllocatedPages - DeferredBootPages - DeferredAcpiPages;
         }
 
@@ -120,11 +120,11 @@ namespace Zos::Kernel::Memory {
         [[nodiscard]] Uint64 PageCount() const noexcept { return m_Span.PageCount; }
         [[nodiscard]] Uint64 SizeBytes() const noexcept { return m_Span.SizeBytes(); }
         [[nodiscard]] PhysicalSpan Span() const noexcept { return m_Span; }
-        
+
     private:
         friend class PhysicalMemoryManager;
 
-        void Invalidate() noexcept { 
+        void Invalidate() noexcept {
             m_Owner = nullptr;
             m_Span = {};
         }
@@ -155,7 +155,7 @@ namespace Zos::Kernel::Memory {
         [[nodiscard]] PhysicalSpan MetadataSpan() const noexcept { return m_MetadataSpan; }
         [[nodiscard]] bool IsBootMemoryReclaimed() const noexcept { return m_BootMemoryReclaimed; }
         [[nodiscard]] bool IsMetadataAccessPromoted() const noexcept { return m_MetadataAccessPromoted; }
-        
+
         [[nodiscard]] static const char* Describe(PhysicalMemoryReclamationError error) noexcept;
         [[nodiscard]] static const char* Describe(PhysicalMemoryInitializationError error) noexcept;
         [[nodiscard]] static const char* Describe(PhysicalAllocationError error) noexcept;
@@ -197,7 +197,7 @@ namespace Zos::Kernel::Memory {
         [[nodiscard]] const ::Zos::Boot::FirmwareMemoryDescriptor* DescriptorAt(const ::Zos::Boot::BootEnvironment& environment, Uint64 index) const noexcept;
 
         [[nodiscard]] PhysicalMemoryInitializationError ValidateMemoryMap(const ::Zos::Boot::BootEnvironment& environment, Uint64 descriptor_count, Uint64& managed_pages, Uint64& managed_region_capacity, Uint64& conventional_pages) const noexcept;
-        
+
         [[nodiscard]] bool FindMetadataRegion(const ::Zos::Boot::BootEnvironment& environment, Uint64 descriptor_count, Uint64 metadata_page_count, PhysicalSpan& result) const noexcept;
 
         [[nodiscard]] bool CandidateOverlapsProtectedRange(const ::Zos::Boot::BootEnvironment& environment, Uint64 candidate_base, Uint64 candidate_end, Uint64& next_candidate_end) const noexcept;
@@ -241,8 +241,8 @@ namespace Zos::Kernel::Memory {
         /*
          * Offset from the beginning of the PMM metadata allocation to the
          * one-byte-per-page state array.
-         * 
-         * This must retain the original ManagedRegion capacity rather than 
+         *
+         * This must retain the original ManagedRegion capacity rather than
          * deriving the offset from m_RegionCount, because adjacent regions
          * may be merged after initial construction.
          */
@@ -250,7 +250,7 @@ namespace Zos::Kernel::Memory {
 
         /*
          * Virtual address currently used to access m_MetadataSpan.
-         * 
+         *
          * During bootstrap this is the temporary identity alias. After the
          * kernel-owned address space is active it is promoted to the
          * permanent direct-map alias.

@@ -14,7 +14,7 @@ namespace Zos::Kernel::Time {
         AlreadyInitialized,
         InvalidDependency,
         NoStableClockSource,
-        ClockNotAdvancing,  
+        ClockNotAdvancing,
     };
 
     class MonotonicClock final {

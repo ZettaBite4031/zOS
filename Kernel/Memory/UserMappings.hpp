@@ -76,7 +76,7 @@ namespace Zos::Kernel::Memory {
         [[nodiscard]] const View* FindView(VirtualAddress base) const noexcept;
 
         [[nodiscard]] bool ViewMatchesPageMap(const View& view) const noexcept;
-        
+
         [[nodiscard]] bool RestorePages(const View& view, Uint64 page_count) noexcept;
 
         void InsertView(View& view) noexcept;

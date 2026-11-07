@@ -26,7 +26,7 @@ namespace Zos::Kernel::Time {
 
     LocalApicTimer* LocalApicTimer::s_ActiveTimer{};
 
-    LocalApicTimerInitializationError LocalApicTimer::Initialize(Architecture::AMD64::LocalApic& apic, Architecture::AMD64::InterruptManager& interrupts, 
+    LocalApicTimerInitializationError LocalApicTimer::Initialize(Architecture::AMD64::LocalApic& apic, Architecture::AMD64::InterruptManager& interrupts,
         const MonotonicClock& clock, const Architecture::AMD64::ProcessorLocal& processor) noexcept {
 
         if (m_Initialized) return LocalApicTimerInitializationError::AlreadyInitialized;

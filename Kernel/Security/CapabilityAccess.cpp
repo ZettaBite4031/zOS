@@ -6,7 +6,7 @@
 namespace Zos::Kernel::Security {
     namespace {
         [[nodiscard]] bool KernelAuthorityWith(const Processes::Process& authority, Value privilege) noexcept {
-            return authority.IsInitialized() && !authority.OwnsAddressSpace() && authority.State() == Processes::ProcessState::Active && 
+            return authority.IsInitialized() && !authority.OwnsAddressSpace() && authority.State() == Processes::ProcessState::Active &&
                 authority.SecurityToken().Identity().Kind == PrincipalKind::Kernel && authority.SecurityToken().HasPrivilege(privilege);
         }
     }
@@ -37,9 +37,9 @@ namespace Zos::Kernel::Security {
             return Objects::HandleError::AccessDenied;
 
         if (!recipient.IsInitialized() || !recipient.OwnsAddressSpace() || recipient.State() != Processes::ProcessState::Active ||
-            !recipient.SecurityToken().IsUserToken() || !recipient.InitialCapabilitiesOpen()) 
+            !recipient.SecurityToken().IsUserToken() || !recipient.InitialCapabilitiesOpen())
             return Objects::HandleError::AccessDenied;
-        
+
         return recipient.Handles().Install(object, rights, output);
     }
 

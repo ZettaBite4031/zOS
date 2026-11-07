@@ -24,7 +24,7 @@ namespace Zos::Kernel::Time {
         LocalApicTimer(const LocalApicTimer&) = delete;
         LocalApicTimer& operator=(const LocalApicTimer&) = delete;
 
-        [[nodiscard]] LocalApicTimerInitializationError Initialize(Architecture::AMD64::LocalApic& apic, Architecture::AMD64::InterruptManager& interrupts, 
+        [[nodiscard]] LocalApicTimerInitializationError Initialize(Architecture::AMD64::LocalApic& apic, Architecture::AMD64::InterruptManager& interrupts,
             const MonotonicClock& clock, const Architecture::AMD64::ProcessorLocal& processor) noexcept;
 
         /*

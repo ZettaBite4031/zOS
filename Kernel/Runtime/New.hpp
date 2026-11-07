@@ -8,7 +8,7 @@ namespace std {
     /*
      * ABI-compatible freestanding definitions used by the compiler for
      * over-aligned and nothrow allocation expressions.
-     * 
+     *
      * zOS does not link a hosted C++ standard library, so these types are
      * provided by the kernel runtime itself.
      */

@@ -57,7 +57,7 @@ namespace Zos::Kernel::IPC {
 
     private:
         [[nodiscard]] PortError DequeueLocked(ABI::IpcMessage& output) noexcept;
-        
+
         ABI::IpcMessage m_Messages[Capacity]{};
 
         Synchronization::WaitQueue m_Receivers{};

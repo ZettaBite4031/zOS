@@ -2,14 +2,14 @@ OUTPUT_FORMAT(elf64-x86-64)
 OUTPUT_ARCH(i386:x86-64)
 ENTRY(KernelEntry)
 
-PHDRS 
+PHDRS
 {
     text    PT_LOAD FLAGS(5);
     rodata  PT_LOAD FLAGS(4);
     data    PT_LOAD FLAGS(6);
 }
 
-SECTIONS 
+SECTIONS
 {
     /*
      * Temporary bring-up address. The first ELF loader can identity-map and
@@ -50,7 +50,7 @@ SECTIONS
     .bss ALIGN(0x1000) (NOLOAD) :
     {
         __BssStart = .;
-        
+
         *(.bss .bss.*)
         *(COMMON)
 

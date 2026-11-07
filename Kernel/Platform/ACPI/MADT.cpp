@@ -37,7 +37,7 @@ namespace Zos::Kernel::Platform::ACPI {
 
         Uint64 offset = sizeof(MadtHeader);
         while (offset < table_length) {
-            if (table_length - offset < sizeof(MadtEntryHeader)) 
+            if (table_length - offset < sizeof(MadtEntryHeader))
                 return MadtInitializationError::InvalidEntry;
 
             const auto* entry = reinterpret_cast<const MadtEntryHeader*>(bytes + offset);
@@ -46,12 +46,12 @@ namespace Zos::Kernel::Platform::ACPI {
 
             switch (entry->Type) {
             case MadtEntryType::ProcessorLocalApic:
-                if (entry->Length < sizeof(ProcessorLocalApicEntry)) 
+                if (entry->Length < sizeof(ProcessorLocalApicEntry))
                     return MadtInitializationError::InvalidEntry;
-                
+
                 statistics.ProcessorLocalApicCount++;
                 break;
-            
+
             case MadtEntryType::IoApic:
                 if (entry->Length < sizeof(IoApicEntry))
                     return MadtInitializationError::InvalidEntry;
@@ -162,9 +162,9 @@ namespace Zos::Kernel::Platform::ACPI {
             const auto* entry = reinterpret_cast<const MadtEntryHeader*>(bytes + offset);
             if (entry->Length < sizeof(MadtEntryHeader) || static_cast<Uint64>(entry->Length) > table_length - offset)
                 return nullptr;
-            
+
             if (entry->Type == type) {
-                if (match == occurrence) 
+                if (match == occurrence)
                     return entry;
                 match++;
             }

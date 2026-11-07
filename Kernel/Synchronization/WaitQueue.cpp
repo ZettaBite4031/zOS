@@ -49,7 +49,7 @@ namespace Zos::Kernel::Synchronization {
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
         Scheduling::Thread* current = scheduler.CurrentThread();
-        if (current == nullptr || !Enqueue(*current)) 
+        if (current == nullptr || !Enqueue(*current))
             return SynchronizationError::InvalidState;
 
         const Scheduling::SchedulerBlockError block_error = scheduler.BlockCurrent();
@@ -66,7 +66,7 @@ namespace Zos::Kernel::Synchronization {
                 cursor = cursor->m_WaitNext;
             }
 
-            if (cursor != current) 
+            if (cursor != current)
                 return SynchronizationError::QueueCorrupted;
 
             if (previous != nullptr) previous->m_WaitNext = current->m_WaitNext;
@@ -77,7 +77,7 @@ namespace Zos::Kernel::Synchronization {
             current->m_WaitNext = nullptr;
             current->m_WaitQueue = nullptr;
 
-            if (m_Count == 0) 
+            if (m_Count == 0)
                 return SynchronizationError::QueueCorrupted;
 
             m_Count--;
@@ -98,13 +98,13 @@ namespace Zos::Kernel::Synchronization {
     SynchronizationError WaitQueue::WakeOneLocked(Scheduling::Scheduler& scheduler, Scheduling::Thread*& woken) noexcept {
         woken = nullptr;
         if (m_Count == 0) {
-            if (m_Head != nullptr || m_Tail != nullptr) 
+            if (m_Head != nullptr || m_Tail != nullptr)
                 return SynchronizationError::QueueCorrupted;
             return SynchronizationError::Success;
         }
-        
+
         Scheduling::Thread* thread = Dequeue();
-        if (thread == nullptr) 
+        if (thread == nullptr)
             return SynchronizationError::QueueCorrupted;
 
         const Scheduling::SchedulerWakeError wake_error = scheduler.Wake(*thread);

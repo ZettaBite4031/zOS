@@ -8,7 +8,7 @@ namespace Zos::Kernel::Memory {
 
     inline constexpr Uint64 PageSize{ 4096 };
     inline constexpr Uint64 Dma32AddressLimit{ 0xFFFFFFFFULL };
-    
+
     inline constexpr Uint64 MaximumValue{ ~Uint64{ 0 } };
 
     class PhysicalAddress final {
@@ -27,7 +27,7 @@ namespace Zos::Kernel::Memory {
         friend constexpr bool operator>(PhysicalAddress left, PhysicalAddress right) noexcept { return right < left; }
         friend constexpr bool operator>=(PhysicalAddress left, PhysicalAddress right) noexcept { return right <= left; }
 
-        
+
     private:
         Uint64 m_Value{};
     };
@@ -36,7 +36,7 @@ namespace Zos::Kernel::Memory {
     [[nodiscard]] inline constexpr PhysicalAddress operator-(PhysicalAddress address, Uint64 offset) noexcept { return PhysicalAddress(address.Value() - offset); }
 
     class VirtualAddress final {
-        public:
+    public:
         constexpr VirtualAddress() noexcept = default;
         explicit constexpr VirtualAddress(Uint64 value) noexcept : m_Value(value) {}
 

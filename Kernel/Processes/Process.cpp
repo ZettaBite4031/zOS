@@ -7,19 +7,19 @@
 
 namespace Zos::Kernel::Processes {
     ProcessInitializationError Process::InitializeKernel(ProcessId id, Architecture::AMD64::PageMap& kernel_page_map) noexcept {
-        if (m_Initialized || m_PageMap != nullptr) 
+        if (m_Initialized || m_PageMap != nullptr)
             return ProcessInitializationError::AlreadyInitialized;
 
         if (id != 0 || !kernel_page_map.IsInitialized() || !kernel_page_map.IsMetadataPromoted() || !kernel_page_map.IsActive())
             return ProcessInitializationError::InvalidDependency;
 
-        if (!InitializeObject(ObjectKind)) 
+        if (!InitializeObject(ObjectKind))
             return ProcessInitializationError::ObjectInitializationFailed;
-        
+
         m_SecurityToken = Security::Token::Kernel(Objects::Object::Id());
         if (!SetSecurityPolicy(Security::SecurityDescriptor::ForPrincipal(m_SecurityToken.Identity(), ProcessQuery)))
             return ProcessInitializationError::ObjectInitializationFailed;
-        
+
         if (m_Handles.Initialize() != Objects::HandleError::Success)
             return ProcessInitializationError::HandleTableInitializationFailed;
 
@@ -62,7 +62,7 @@ namespace Zos::Kernel::Processes {
         if (!m_OwnedPageMap.Validate() || m_OwnedPageMap.RootTable() == kernel_page_map.RootTable())
             return ProcessInitializationError::KernelMappingInstallFailed;
 
-        if (!InitializeObject(ObjectKind)) 
+        if (!InitializeObject(ObjectKind))
             return ProcessInitializationError::ObjectInitializationFailed;
 
         m_SecurityToken = service_id == 0 ? Security::Token::Application(Objects::Object::Id()) : Security::Token::Service(service_id, Objects::Object::Id());
@@ -96,7 +96,7 @@ namespace Zos::Kernel::Processes {
 
     bool Process::SealInitialCapabilities() noexcept {
         if (!m_Initialized || !m_OwnsPageMap || m_State != ProcessState::Active || !m_SecurityToken.IsUserToken() ||
-            !m_InitialCapabilitiesOpen || m_ThreadCount != 1) 
+            !m_InitialCapabilitiesOpen || m_ThreadCount != 1)
             return false;
 
         m_InitialCapabilitiesOpen = false;

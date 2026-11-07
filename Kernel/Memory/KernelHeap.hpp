@@ -35,7 +35,7 @@ namespace Zos::Kernel::Memory {
         Uint64 SegmentMetadataBytes{};
 
         [[nodiscard]] constexpr Uint64 ReservedBytes() const noexcept { return ReservedPages * PageSize; }
-        [[nodiscard]] constexpr Uint64 CommittedBytes() const noexcept { return CommittedPages * PageSize; } 
+        [[nodiscard]] constexpr Uint64 CommittedBytes() const noexcept { return CommittedPages * PageSize; }
     };
 
     class KernelHeap final {
@@ -137,7 +137,7 @@ namespace Zos::Kernel::Memory {
         [[nodiscard]] static const PhysicalAllocation* BackingAt(const HeapSegment& segment, Uint64 index) noexcept;
 
         [[nodiscard]] KernelHeapError CreateSegment(Uint64 minimum_payload_bytes, Uint64 alignment) noexcept;
-        
+
         [[nodiscard]] bool RollbackSegmentCreation(HeapSegment& segment, Uint64 mapped_pages) noexcept;
 
         [[nodiscard]] static bool TryPlacement(const BlockHeader& block, Uint64 size, Uint64 alignment, AllocationPlacement& placement) noexcept;

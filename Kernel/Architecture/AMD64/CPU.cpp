@@ -8,7 +8,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         inline constexpr Uint32 AmdTopologyLeaf{ 0x8000001Eu };
 
         [[nodiscard]] constexpr Uint32 Bit(Uint32 index) noexcept {
-            return Uint32{ 1 } << index; 
+            return Uint32{ 1 } << index;
         }
 
         void CopyRegisterBytes(Uint32 value, char* destination) noexcept {

@@ -12,7 +12,7 @@ namespace Zos::Kernel::Memory::SystemCalls {
     namespace {
         [[nodiscard]] bool DecodeProtection(Uint64 raw, PageAccess& protection, Objects::AccessMask& required_rights) noexcept {
             switch (static_cast<ABI::MemoryProtection>(raw)) {
-            case ABI::MemoryProtection::Read: 
+            case ABI::MemoryProtection::Read:
                 protection = PageAccess::Read;
                 required_rights = SectionMapRead;
                 return true;
@@ -37,7 +37,7 @@ namespace Zos::Kernel::Memory::SystemCalls {
 
         Objects::ObjectReference<Section> section{};
         const Objects::HandleError handle_error = context.CurrentProcess.Handles().Acquire(Objects::Handle::FromValue(raw_handle), required_rights, section);
-        if (handle_error != Objects::HandleError::Success) 
+        if (handle_error != Objects::HandleError::Success)
             return ABI::InvalidMappingAddress;
 
         VirtualAddress base{};

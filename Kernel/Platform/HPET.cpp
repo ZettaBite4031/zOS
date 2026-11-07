@@ -58,7 +58,7 @@ namespace Zos::Kernel::Platform {
 
         const ACPI::DescriptionHeader* header = tables.FindTable(ACPI::HpetSignature);
         if (header == nullptr) return HpetInitializationError::TableTooSmall;
-        if (header->Length < sizeof(ACPI::HpetDescriptionTable)) 
+        if (header->Length < sizeof(ACPI::HpetDescriptionTable))
             return HpetInitializationError::TableTooSmall;
 
         const auto* table = reinterpret_cast<const ACPI::HpetDescriptionTable*>(header);
@@ -66,7 +66,7 @@ namespace Zos::Kernel::Platform {
             return HpetInitializationError::UnsupportedAddressSpace;
 
         const Uint64 physical_base = table->BaseAddress.Address;
-        if (physical_base == 0 || (physical_base & (sizeof(Uint64) - 1)) != 0) 
+        if (physical_base == 0 || (physical_base & (sizeof(Uint64) - 1)) != 0)
             return HpetInitializationError::InvalidBaseAddress;
 
         const Uint64 aligned_base = physical_base & ~(PageSize - 1);
@@ -85,9 +85,9 @@ namespace Zos::Kernel::Platform {
 
         m_PhysicalBase = PhysicalAddress(physical_base);
         m_RegisterBase = m_MmioMapping.Base() + page_offset;
-        
+
         const Uint64 capabilities = ReadRegister(GeneralCapabilitiesOffset);
-        if (static_cast<Uint32>(capabilities) != table->EventTimerBlockId) 
+        if (static_cast<Uint32>(capabilities) != table->EventTimerBlockId)
             return HpetInitializationError::CapabilitiesMismatch;
 
         const Uint32 revision = static_cast<Uint32>(capabilities & 0xFFu);

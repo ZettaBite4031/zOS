@@ -21,7 +21,7 @@ namespace Zos::Kernel::SystemCalls {
         switch (static_cast<NativeSystemCall>(request.CallNumber)) {
         case NativeSystemCall::GetProcessId: return Processes::SystemCalls::GetProcessId(context);
         case NativeSystemCall::ExitProcess: Processes::SystemCalls::ExitProcess(context, request.Arguments[0]);
-        
+
         case NativeSystemCall::OpenCurrentProcess: return Processes::SystemCalls::OpenCurrentProcess(context);
         case NativeSystemCall::OpenCurrentThread: return Scheduling::SystemCalls::OpenCurrentThread(context);
         case NativeSystemCall::CloseHandle: return Objects::SystemCalls::CloseHandle(context, request.Arguments[0]);
@@ -33,7 +33,7 @@ namespace Zos::Kernel::SystemCalls {
         case NativeSystemCall::ResetEvent: return Synchronization::SystemCalls::ResetEvent(context, request.Arguments[0]);
         case NativeSystemCall::ReleaseSemaphore: return Synchronization::SystemCalls::ReleaseSemaphore(context, request.Arguments[0], request.Arguments[1]);
         case NativeSystemCall::ReleaseMutex: return Synchronization::SystemCalls::ReleaseMutex(context, request.Arguments[0]);
-        
+
         case NativeSystemCall::MapSection: return Memory::SystemCalls::MapSection(context, request.Arguments[0], request.Arguments[1], request.Arguments[2], request.Arguments[3]);
         case NativeSystemCall::UnmapView: return Memory::SystemCalls::UnmapView(context, request.Arguments[0]);
 

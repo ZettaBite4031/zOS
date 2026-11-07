@@ -10,10 +10,10 @@ namespace Zos::Kernel::Memory {
         if (m_Initialized || m_PhysicalBacking.IsValid() || m_VirtualReservation.IsValid())
             return KernelStackInitializationError::AlreadyInitialized;
 
-        if (!physical_memory.IsInitialized() || !virtual_addresses.IsInitialized() || !page_map.IsInitialized() || !page_map.IsActive()) 
+        if (!physical_memory.IsInitialized() || !virtual_addresses.IsInitialized() || !page_map.IsInitialized() || !page_map.IsActive())
             return KernelStackInitializationError::InvalidDependency;
 
-        if (usable_page_count == 0 || usable_page_count > MaximumValue - 2) 
+        if (usable_page_count == 0 || usable_page_count > MaximumValue - 2)
             return KernelStackInitializationError::InvalidRequest;
 
         /*
@@ -21,12 +21,12 @@ namespace Zos::Kernel::Memory {
          * Only the usable stack pages receive backing storage.
          */
         const PhysicalAllocationError physical_error = physical_memory.AllocateContiguous(usable_page_count, m_PhysicalBacking);
-        if (physical_error != PhysicalAllocationError::Success) 
+        if (physical_error != PhysicalAllocationError::Success)
             return KernelStackInitializationError::PhysicalAllocationFailed;
 
         /*
          * Keep stacks at the high end of KernelDynamic.
-         * 
+         *
          * This leaves ordinary low-address dynamic allocations growing
          * upward while kernel stacks naturally collect from the opposite
          * side of the region.
@@ -48,7 +48,7 @@ namespace Zos::Kernel::Memory {
             .Access = PageAccess::Read | PageAccess::Write | PageAccess::Global,
             .Cache = CachePolicy::WriteBack,
         };
-        
+
         const MappingError mapping_error = page_map.MapRange(m_UsableSpan.Base, m_PhysicalBacking.Base(), usable_page_count, writable);
         if (mapping_error != MappingError::Success) {
             m_UsableSpan = {};
@@ -71,7 +71,7 @@ namespace Zos::Kernel::Memory {
 
         /*
          * Validate every usable page rather than only the endpoints.
-         * 
+         *
          * This also proves that all stack pages are RW/NX and map the
          * physical allocation in the expected order.
          */
@@ -79,12 +79,12 @@ namespace Zos::Kernel::Memory {
             const VirtualAddress virtual_address = m_UsableSpan.Base + page * PageSize;
             const PhysicalAddress physical_address = m_PhysicalBacking.Base() + page * PageSize;
             const auto translation = page_map.Translate(virtual_address);
-            if (!translation.Mapped || 
-                translation.Physical != physical_address || 
-                !HasAccess(translation.Options.Access, PageAccess::Read) || 
-                !HasAccess(translation.Options.Access, PageAccess::Write) || 
-                !HasAccess(translation.Options.Access, PageAccess::Global) || 
-                HasAccess(translation.Options.Access, PageAccess::Execute) || 
+            if (!translation.Mapped ||
+                translation.Physical != physical_address ||
+                !HasAccess(translation.Options.Access, PageAccess::Read) ||
+                !HasAccess(translation.Options.Access, PageAccess::Write) ||
+                !HasAccess(translation.Options.Access, PageAccess::Global) ||
+                HasAccess(translation.Options.Access, PageAccess::Execute) ||
                 translation.Options.Cache != CachePolicy::WriteBack) {
                     if (!RollbackInitialization(physical_memory, virtual_addresses, page_map))
                         return KernelStackInitializationError::RollbackFailed;
@@ -94,7 +94,7 @@ namespace Zos::Kernel::Memory {
 
         /*
          * Do not expose stale physical contents through a fresh stack.
-         * 
+         *
          * memset is already supplied by the kernel runtime.
          */
         memset(reinterpret_cast<void*>(m_UsableSpan.Base.Value()), 0, m_UsableSpan.SizeBytes());
@@ -108,7 +108,7 @@ namespace Zos::Kernel::Memory {
 
         /*
          * Only the usable pages belong to this stack mapping.
-         * 
+         *
          * The guard pages are intentionally not touched here. If either guard
          * unexpectedly maps, that mapping was never created or owned by this
          * KernelStack instance.
@@ -120,7 +120,7 @@ namespace Zos::Kernel::Memory {
                 /*
                  * MapRang() succeeded before validation began, so every usable
                  * page is expected to still be mapped.
-                 * 
+                 *
                  * If this fails, do not release either ownership token. A live
                  * translation may still reference the physical backing.
                  */

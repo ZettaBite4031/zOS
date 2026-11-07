@@ -116,7 +116,7 @@ namespace {
     /*
      * Exceptions for which the processor itself places an error
      * code between the hardware state and our runtime trampoline.
-     * 
+     *
      * Extended architectural exceptions are included even though
      * zOS does not currently enable the corresponding facilities.
      */
@@ -258,10 +258,10 @@ namespace {
 
         /*
          * push imm32
-         * 
+         *
          * Always use imm32 rather than imm8 because PUSH imm8
          * sign-extends vectors 128-255.
-         * 
+         *
          * 68 XX XX XX XX
          */
         stub[position++] = 0x68;
@@ -273,7 +273,7 @@ namespace {
          *
          * This reaches a nearby slot containing the absolute address
          * of InterruptCommonEntry without destroying a GPR.
-         * 
+         *
          * FF 25 XX XX XX XX
          */
         stub[position++] = 0xFF;
@@ -293,7 +293,7 @@ namespace {
     /*
      * Changes the permissions of an existing 4 KiB mapping using
      * the current public PageMap interface.
-     * 
+     *
      * The previous mapping is restored if the new mapping fails
      */
     bool RemapPage(PageMap& page_map, VirtualAddress virt_addr, PhysicalAddress phys_addr, MappingOptions options) noexcept {
@@ -357,9 +357,9 @@ namespace {
             WriteDebug("user");
         else WriteDebug("supervisor");
 
-        if ((error & (1ULL << 3)) != 0) 
+        if ((error & (1ULL << 3)) != 0)
             WriteDebug("\nReserved-bit violation: yes");
-        
+
         WriteDebug("\n\n");
 
         DumpAndHalt(context);
@@ -372,14 +372,14 @@ namespace {
 
         WriteDebug("External: ");
         WriteDebug((error & 0x01) != 0 ? "yes" : "no");
-        
+
         WriteDebug("\nTable:    ");
-         if ((error & 0x2) != 0) 
+         if ((error & 0x2) != 0)
             WriteDebug("IDT");
-        else if ((error & 0x4) != 0) 
+        else if ((error & 0x4) != 0)
             WriteDebug("LDT");
         else WriteDebug("GDT");
-        
+
 
         WriteDebug("\nSelector index: ");
         WriteDecimal(error >> 3);
@@ -611,7 +611,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
 
         /*
          * The first page contains exactly 256 16-byte stubs.
-         * 
+         *
          * The second page begins with one absolute pointer to
          * InterruptCommonEntry.
          */
@@ -652,7 +652,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         /*
          * Remove writable direct-map aliases BEFORE making the
          * runtime-code alias executable.
-         * 
+         *
          * This guarantees that at no point does the trampoline
          * physical page have simultaneous writable and executable
          * aliases
@@ -698,7 +698,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         }
 
         if (!BuildRuntimeTrampolines()) {
-            for (Uint64 page = 0; page < RuntimeTrampolinePageCount; page++) 
+            for (Uint64 page = 0; page < RuntimeTrampolinePageCount; page++)
                 (void)m_PageMap->UnmapPage(m_TrampolineVirtual.Base() + page * PageSize);
             (void)m_VirtualAddresses->Release(m_TrampolineVirtual);
             (void)m_PhysicalMemory->Release(m_TrampolineBacking);
@@ -707,11 +707,11 @@ namespace Zos::Kernel::Architecture::AMD64 {
 
         /*
          * A sealing failure is considered fatal during early boot.
-         * 
+         *
          * Keep ownership of the pages rather than releasing physical
          * pages whose direct-map permissions may already have changed.
          */
-        if (!SealRuntimeTrampolines()) 
+        if (!SealRuntimeTrampolines())
             return InterruptInitializationError::ProtectionFailed;
         return InterruptInitializationError::Success;
     }
@@ -719,15 +719,15 @@ namespace Zos::Kernel::Architecture::AMD64 {
     InterruptInitializationError InterruptManager::Initialize(PhysicalMemoryManager& physical_memory, VirtualAddressAllocator& virtual_addresses,
         PageMap& page_map, DescriptorTables& descriptor_tables) noexcept {
         if (m_Initialized) return InterruptInitializationError::AlreadyInitialized;
-        if (!physical_memory.IsInitialized() || !virtual_addresses.IsInitialized() || !page_map.IsInitialized() || !page_map.IsActive()) 
+        if (!physical_memory.IsInitialized() || !virtual_addresses.IsInitialized() || !page_map.IsInitialized() || !page_map.IsActive())
             return InterruptInitializationError::InvalidDependency;
-        
+
         /*
          * zOS does not yet have an interrupt controller or external
          * interrupt routing. The descriptor-table transition must
          * therefore occur with maskable interrupts disabled.
          */
-        if ((ReadRflags() & RflagsInterruptEnable) != 0) 
+        if ((ReadRflags() & RflagsInterruptEnable) != 0)
             return InterruptInitializationError::InterruptsEnabled;
 
         m_PhysicalMemory = &physical_memory;
@@ -890,7 +890,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         WriteDebug("Reason: ");
 
         if (context.Vector < InterruptVectorCount) {
-            if (g_InterruptManager != nullptr) 
+            if (g_InterruptManager != nullptr)
                 WriteDebug(g_InterruptManager->HandlerName(static_cast<Uint8>(context.Vector)));
             else WriteDebug(DefaultVectorName(static_cast<Uint8>(context.Vector)));
         } else WriteDebug("invalid interrupt vector");

@@ -99,7 +99,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         Memory::Uint64 actual_cr4{};
         __asm__ volatile("mov %%cr4, %0" : "=r"(actual_cr4));
         if ((actual_cr4 & unowned) != 0) return false;
-        
+
         ThreadContext clean{};
         InitializeFxImage(clean);
         __asm__ volatile("fxrstor64 %0" : : "m"(clean.FxState) : "memory");

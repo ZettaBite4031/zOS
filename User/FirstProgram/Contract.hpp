@@ -14,7 +14,7 @@ namespace Zos::User::FirstProgram {
 
     inline constexpr Uint64 EntryMarker{ 0x5A4F53454C463031ULL };       // "zOSELF01"
     inline constexpr Uint64 PreservedRegisterMarker{ 0x5A4F535359535231ULL };
-    
+
     inline constexpr int TestExitStatus{ 37 };
 
     struct State final {

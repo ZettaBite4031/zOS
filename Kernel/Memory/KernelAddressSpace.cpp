@@ -64,7 +64,7 @@ namespace Zos::Kernel::Memory {
         }
     }
 
-    
+
 
     bool KernelAddressSpace::MapIdentityBytes(Uint64 base, Uint64 size, MappingOptions options) noexcept {
         if (size == 0) return true;
@@ -120,7 +120,7 @@ namespace Zos::Kernel::Memory {
         if (!MapKernelSection(SymbolAddress(__RodataStart), SymbolAddress(__RodataEnd), read_only)) return false;
         if (!MapKernelSection(SymbolAddress(__DataStart), SymbolAddress(__DataEnd), writable)) return false;
         if (!MapKernelSection(SymbolAddress(__BssStart), SymbolAddress(__BssEnd), writable)) return false;
-        
+
         return true;
     }
 
@@ -310,7 +310,7 @@ namespace Zos::Kernel::Memory {
         if (!ValidateKernelSection(SymbolAddress(__RodataStart), SymbolAddress(__RodataEnd), read_only)) return false;
         if (!ValidateKernelSection(SymbolAddress(__DataStart), SymbolAddress(__DataEnd), writable)) return false;
         if (!ValidateKernelSection(SymbolAddress(__BssStart), SymbolAddress(__BssEnd), writable)) return false;
-        
+
         Uint64 rsp = 0;
         __asm__ volatile(
             "mov %%rsp, %0"
@@ -326,15 +326,15 @@ namespace Zos::Kernel::Memory {
         if (m_PageMap->IsMapped(VirtualAddress(0))) return false;
         if (m_PageMap->IsMapped(Layout::KernelDynamicBase)) return false;
 
-        if (!HasAccess(stack_translation.Options.Access, PageAccess::Read) 
-         || !HasAccess(stack_translation.Options.Access, PageAccess::Write) 
+        if (!HasAccess(stack_translation.Options.Access, PageAccess::Read)
+         || !HasAccess(stack_translation.Options.Access, PageAccess::Write)
          || HasAccess(stack_translation.Options.Access, PageAccess::Execute)) return false;
 
         /*
          * PMM metadata must remain identity-accessible through the initial
          * CR3 transition and must already have its permanent direct-map
          * alias.
-         * 
+         *
          * Startup promotes the PMM to the direct-map view and removes this
          * temporary identity alias immediately after activation succeeds.
          */
@@ -365,27 +365,27 @@ namespace Zos::Kernel::Memory {
             const auto direct = m_PageMap->Translate(Layout::DirectMapAddress(page));
             if (!identity.Mapped || !direct.Mapped || identity.Physical != page || direct.Physical != page) return false;
         }
-        
+
         (void)environment;
         return true;
     }
 
-    
+
 
     KernelAddressSpaceError KernelAddressSpace::Build(const Boot::BootEnvironment& environment) noexcept {
         if (m_Built) return KernelAddressSpaceError::AlreadyBuilt;
 
-        if (m_PhysicalMemory == nullptr || m_Metadata == nullptr || m_PageMap == nullptr || 
-            !m_PhysicalMemory->IsInitialized() || !m_Metadata->IsInitialized() || !m_PageMap->IsInitialized() || m_PageMap->IsActive()) 
+        if (m_PhysicalMemory == nullptr || m_Metadata == nullptr || m_PageMap == nullptr ||
+            !m_PhysicalMemory->IsInitialized() || !m_Metadata->IsInitialized() || !m_PageMap->IsInitialized() || m_PageMap->IsActive())
             return KernelAddressSpaceError::InvalidDependency;
 
         /*
         * The infrastructure self-test should have
         * returned this PageMap to root-only state.
         */
-        if (m_PageMap->Statistics().MappedPages != 0 || m_PageMap->Statistics().TablePages != 1) 
+        if (m_PageMap->Statistics().MappedPages != 0 || m_PageMap->Statistics().TablePages != 1)
             return KernelAddressSpaceError::InvalidDependency;
-        
+
         if (!ValidateKernelLayout(environment))
             return KernelAddressSpaceError::UnsupportedKernelLoadModel;
 
@@ -404,7 +404,7 @@ namespace Zos::Kernel::Memory {
         */
         if (!MapBootstrapMetadata()) return KernelAddressSpaceError::MappingFailed;
         if (!ValidateMappings(environment)) return KernelAddressSpaceError::ValidationFailed;
-        
+
         m_Environment = &environment;
         m_Built = true;
 
@@ -418,7 +418,7 @@ namespace Zos::Kernel::Memory {
         if (m_PageMap->IsActive()) return KernelAddressSpaceError::AlreadyActive;
 
         /*
-         * One final structural validation while we 
+         * One final structural validation while we
          * are still running under firmware mappings.
          */
         if (!ValidateMappings(*m_Environment)) return KernelAddressSpaceError::ValidationFailed;

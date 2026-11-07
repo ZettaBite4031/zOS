@@ -15,7 +15,7 @@ namespace {
     using Uint64 = Contract::Uint64;
     using Call = Zos::ABI::NativeSystemCall;
 
-    __attribute__((section(".zos_state"), used)) 
+    __attribute__((section(".zos_state"), used))
     volatile Contract::State g_State{};
 
     // Deliberately bypass runtime wrappers, as hostile code may do.
@@ -57,7 +57,7 @@ namespace {
             : "m"(seed), "m"(vector), "m"(control), "m"(mxcsr), "m"(g_State.FloatingResume)
             : "xmm15", "st", "memory", "cc"
         );
-        
+
         return g_State.FloatingVector[0] == seed && g_State.FloatingVector[1] == ~seed &&
             g_State.FloatingInteger == seed && observed_control == control && observed_mxcsr == mxcsr;
     }
@@ -116,13 +116,13 @@ int main() noexcept {
         ~Uint64{ 15 }, 0x40000000ULL, Contract::StateAddress + 4096 - 32 };
 
     for (const auto address : bad_outputs)
-        if (Raw(query, address, sizeof(snapshot)) != failure) 
+        if (Raw(query, address, sizeof(snapshot)) != failure)
             return 4;
-    
-    for (Uint64 i = 0; i < 4; ++i) 
-        if (tail[i] != sentinel) 
+
+    for (Uint64 i = 0; i < 4; ++i)
+        if (tail[i] != sentinel)
             return 25;
-    
+
     if (Raw(query, reinterpret_cast<Uint64>(&snapshot), sizeof(snapshot) - 1) != failure ||
         Raw(query, reinterpret_cast<Uint64>(&snapshot), ~Uint64{ 0 }) != failure ||
         Raw(~Uint64{ 0 }, Zos::ABI::KnownPrivileges) != failure)
@@ -143,11 +143,11 @@ int main() noexcept {
         if (!SendMessage(supervisor, Zos::ABI::ServiceReadyMessage, g_State.Bootstrap.Service) ||
             Raw(Call::ReceiveMessage, supervisor.Value(), reinterpret_cast<Uint64>(&message)) != failure ||
             Raw(Call::SendMessage, request.Value(), 99) != failure ||
-            Raw(Call::ReceiveMessage, reply.Value(), reinterpret_cast<Uint64>(&message)) != failure) 
+            Raw(Call::ReceiveMessage, reply.Value(), reinterpret_cast<Uint64>(&message)) != failure)
             return 8;
 
         // A service can lie in payloads, but cannot choose stamped identity.
-        if (!SendMessage(supervisor, Zos::ABI::ServiceReadyMessage, 1)) 
+        if (!SendMessage(supervisor, Zos::ABI::ServiceReadyMessage, 1))
             return 9;
 
         for (Uint64 i = 0; i < 32; ++i)
@@ -158,23 +158,23 @@ int main() noexcept {
         if (Raw(Call::ReceiveMessage, send_only.Value(), reinterpret_cast<Uint64>(&message)) != failure ||
             Raw(Call::MapSection, g_State.ReadOnlySection, 0, 1, static_cast<Uint64>(Zos::ABI::MemoryProtection::ReadWrite)) != 0 ||
             Raw(Call::MapSection, g_State.ReadOnlySection, 0, 1, ~Uint64{ 0 }) != 0 ||
-            !SendMessage(send_only, Contract::MessageType, Contract::SpoofedIdentity, Zos::ABI::ManageServices)) 
+            !SendMessage(send_only, Contract::MessageType, Contract::SpoofedIdentity, Zos::ABI::ManageServices))
             return 10;
 
         void* views[Zos::ABI::MaximumSectionViews]{};
         const Handle section{ g_State.ReadOnlySection };
         for (Uint64 i = 0; i < Zos::ABI::MaximumSectionViews; ++i) {
             views[i] = MapSection(section, 0, 1, Zos::ABI::MemoryProtection::Read);
-            if (views[i] == nullptr) 
+            if (views[i] == nullptr)
                 return 15;
         }
 
-        if (MapSection(section, 0, 1, Zos::ABI::MemoryProtection::Read) != nullptr) 
+        if (MapSection(section, 0, 1, Zos::ABI::MemoryProtection::Read) != nullptr)
             return 16;
-        
+
         g_State.PeakViews = Zos::ABI::MaximumSectionViews;
-        for (auto* view : views) 
-            if (!UnmapView(view)) 
+        for (auto* view : views)
+            if (!UnmapView(view))
                 return 17;
 
         constexpr Uint64 pages_per_view{ 128 };
@@ -183,20 +183,20 @@ int main() noexcept {
 
         for (Uint64 i = 0; i < page_views; ++i) {
             views[i] = MapSection(section, 0, pages_per_view, Zos::ABI::MemoryProtection::Read);
-            if (views[i] == nullptr) 
+            if (views[i] == nullptr)
                 return 18;
         }
 
-        if (MapSection(section, 0, 1, Zos::ABI::MemoryProtection::Read) != nullptr) 
+        if (MapSection(section, 0, 1, Zos::ABI::MemoryProtection::Read) != nullptr)
             return 19;
 
         g_State.PageBudgetRejected = 1;
-        for (Uint64 i = 0; i < page_views; ++i) 
-            if (!UnmapView(views[i])) 
+        for (Uint64 i = 0; i < page_views; ++i)
+            if (!UnmapView(views[i]))
                 return 20;
 
         // Leave one live view to exercise process-exit quota/reference cleanup.
-        if (MapSection(section, 0, 1, Zos::ABI::MemoryProtection::Read) == nullptr) 
+        if (MapSection(section, 0, 1, Zos::ABI::MemoryProtection::Read) == nullptr)
             return 21;
     }
 
@@ -209,27 +209,27 @@ int main() noexcept {
         handles[count++] = handle;
     }
 
-    if (count == 0 || count == 64 || OpenCurrentProcess().IsValid()) 
+    if (count == 0 || count == 64 || OpenCurrentProcess().IsValid())
         return 11;
 
     g_State.OpenedHandles = count;
     const Handle stale = handles[0];
     for (Uint64 i = 0; i < count; ++i)
-        if (!CloseHandle(handles[i])) 
+        if (!CloseHandle(handles[i]))
             return 12;
 
-    if (GetProcessId(stale) != InvalidProcessId || CloseHandle(stale)) 
+    if (GetProcessId(stale) != InvalidProcessId || CloseHandle(stale))
         return 13;
 
     if (g_State.ExitGate != 0) {
-        if (!FloatingRoundTrip()) 
+        if (!FloatingRoundTrip())
             return 24;
 
         g_State.Waiting = 1;
-        if (!WaitForObject(Handle(g_State.ExitGate))) 
+        if (!WaitForObject(Handle(g_State.ExitGate)))
             return 14;
     }
-    
+
     g_State.Passed = 1;
     g_State.Marker = Contract::CompletionMarker;
     return Contract::TestExitStatus;

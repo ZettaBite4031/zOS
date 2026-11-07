@@ -1,7 +1,7 @@
 #pragma once
 
-namespace Zos::Kernel { 
-    struct KernelRuntime; 
+namespace Zos::Kernel {
+    struct KernelRuntime;
 }
 
 namespace Zos::Kernel::Tests::Integration::ProcessSecurity {

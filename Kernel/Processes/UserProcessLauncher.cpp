@@ -14,28 +14,28 @@ namespace Zos::Kernel::Processes {
             !kernel_addresses.IsInitialized() || !kernel_page_map.IsInitialized() || !kernel_page_map.IsActive() || !heap.IsInitialized())
             return UserProcessLaunchError::InvalidDependency;
 
-         m_State = UserProcessLaunchState::Preparing;
+        m_State = UserProcessLaunchState::Preparing;
         const auto process_error = m_Process.InitializeIsolated(process_id, physical_memory, heap, kernel_page_map, service_id, authority);
         if (process_error != ProcessInitializationError::Success) {
-            m_State = UserProcessLaunchState::Failed;
+           m_State = UserProcessLaunchState::Failed;
             return m_LastError = UserProcessLaunchError::ProcessInitializationFailed;
         }
 
         const auto image_error = Executables::UserExecutableLoader::LoadStaticElf(executable.Data, executable.Size, m_Process, physical_memory, load_options, m_Image);
         if (image_error != Executables::UserExecutableLoadError::Success) {
-            m_State = UserProcessLaunchState::Failed;
+           m_State = UserProcessLaunchState::Failed;
             return m_LastError = UserProcessLaunchError::ImageLoadFailed;
         }
 
         const auto thread_error = m_Thread.InitializeKernel(thread_id, m_Process, &ThreadEntry, this, physical_memory, kernel_addresses, kernel_page_map, kernel_stack_pages);
         if (thread_error != Scheduling::ThreadInitializationError::Success) {
-            m_State = UserProcessLaunchState::Failed;
+           m_State = UserProcessLaunchState::Failed;
             return m_LastError = UserProcessLaunchError::ThreadInitializationFailed;
         }
 
         const auto user_mode_error = m_Thread.ConfigureUserMode(m_Image.EntryPoint(), m_Image.StackTop());
         if (user_mode_error != Scheduling::ThreadUserModeError::Success) {
-            m_State = UserProcessLaunchState::Failed;
+           m_State = UserProcessLaunchState::Failed;
             return m_LastError = UserProcessLaunchError::UserModeConfigurationFailed;
         }
 
@@ -58,7 +58,7 @@ namespace Zos::Kernel::Processes {
             Architecture::AMD64::ScopedInterruptDisable guard{};
             registration_error = scheduler.RegisterThread(m_Thread);
             if (registration_error == Scheduling::SchedulerRegistrationError::Success)
-                m_State = UserProcessLaunchState::Runnable;
+               m_State = UserProcessLaunchState::Runnable;
             else m_State = UserProcessLaunchState::Failed;
         }
 

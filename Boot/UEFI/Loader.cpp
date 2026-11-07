@@ -112,9 +112,9 @@ namespace {
 
     class BootLoader final {
     public:
-        BootLoader(UEFI::Handle image_handle, UEFI::SystemTable& st) noexcept  
+        BootLoader(UEFI::Handle image_handle, UEFI::SystemTable& st) noexcept
             : m_ImageHandle(image_handle), m_SystemTable(&st), m_BootServices(st.pBootServices), m_Output(st) {}
-        
+
         ~BootLoader() { ReleaseResources(); }
 
         BootLoader(const BootLoader&) = delete;
@@ -123,9 +123,9 @@ namespace {
         UEFI::Status Run() noexcept {
             m_Output.WriteLine("[zOS/Boot] UEFI Application entered.");
 
-            if (m_BootServices == nullptr) 
+            if (m_BootServices == nullptr)
                 return ReportFailure("locate UEFI boot services", UEFI::InvalidParameter);
-            
+
             if (m_BootServices->AllocatePages == nullptr ||
                 m_BootServices->FreePages == nullptr ||
                 m_BootServices->GetMemoryMap == nullptr ||
@@ -139,7 +139,7 @@ namespace {
                 return ReportFailure("validate required boot services", UEFI::Unsupported);
 
             UEFI::Status status = ResolvePlatformTables();
-            if (UEFI::IsError(status)) return status; 
+            if (UEFI::IsError(status)) return status;
 
             status = OpenBootVolume();
             if (UEFI::IsError(status)) return status;
@@ -164,7 +164,7 @@ namespace {
             m_Output.Write("[zOS/Boot] Load segments: ");
             m_Output.WriteDecimal(m_LoadSegmentCount);
             m_Output.WriteLine("");
-            
+
             m_Output.WriteLine("[zOS/Boot] ELF64 AMD64 executable verified");
             m_Output.WriteLine("[zOS/Boot] Kernel image validation complete");
 
@@ -173,7 +173,7 @@ namespace {
 
             status = PrepareHandoff();
             if (UEFI::IsError(status)) return status;
-            
+
             CompleteHandoff();
         }
 
@@ -221,7 +221,7 @@ namespace {
             if (address == nullptr || size == 0) return false;
             const auto* bytes = static_cast<const UEFI::Uint8*>(address);
             UEFI::Uint8 checksum = 0;
-            for (UEFI::UintN i = 0; i < size; i++) 
+            for (UEFI::UintN i = 0; i < size; i++)
                 checksum = static_cast<UEFI::Uint8>(checksum + bytes[i]);
             return checksum == 0;
         }
@@ -230,9 +230,9 @@ namespace {
             if (address == nullptr) return false;
             static constexpr UEFI::Uint8 ExpectedSignature[8]{ 'R', 'S', 'D', ' ', 'P', 'T', 'R', ' ', };
             const auto* rsdp = static_cast<const AcpiRsdp*>(address);
-            for (UEFI::UintN i = 0; i < sizeof(ExpectedSignature); i++) 
+            for (UEFI::UintN i = 0; i < sizeof(ExpectedSignature); i++)
                 if (rsdp->Signature[i] != ExpectedSignature[i]) return false;
-            
+
             /*
              * ACPI 1.0 checksum always covers the first
              * 20 bytes
@@ -244,7 +244,7 @@ namespace {
              * ACPI 2.0+ currently defines a 36-byte RSDP,
              * but Lenght allows backward-compatible future
              * extensions.
-             * 
+             *
              * Bound the firmware-provided length to one page
              * before trusting it as a memory-read extent.
              */
@@ -255,9 +255,9 @@ namespace {
 
         UEFI::Status ResolvePlatformTables() noexcept {
             if (m_SystemTable == nullptr) return UEFI::InvalidParameter;
-            if (m_SystemTable->ConfigurationTableCount != 0 && m_SystemTable->ConfigurationTables == nullptr) 
+            if (m_SystemTable->ConfigurationTableCount != 0 && m_SystemTable->ConfigurationTables == nullptr)
                 return ReportFailure("validate UEFI configuration tables", UEFI::LoadError);
-            
+
             const void* acpi20 = nullptr;
             const void* acpi10 = nullptr;
             for (UEFI::UintN i = 0; i < m_SystemTable->ConfigurationTableCount; i++) {
@@ -277,13 +277,13 @@ namespace {
              * a fallback.
              */
             if (acpi20 != nullptr) {
-                if (!ValidateAcpiRsdp(acpi20, true)) 
+                if (!ValidateAcpiRsdp(acpi20, true))
                     return ReportFailure("validate ACPI 2.0+ RSDP", UEFI::LoadError);
                 m_AcpiRsdp = reinterpret_cast<UEFI::UintN>(acpi20);
             } else if (acpi10 != nullptr)  {
-                if (!ValidateAcpiRsdp(acpi10, false)) 
+                if (!ValidateAcpiRsdp(acpi10, false))
                     ReportFailure("validate ACPI 1.0 RSDP", UEFI::LoadError);
-                m_AcpiRsdp = reinterpret_cast<UEFI::UintN>(acpi10); 
+                m_AcpiRsdp = reinterpret_cast<UEFI::UintN>(acpi10);
             } else return ReportFailure("locate ACPI RSDP", UEFI::NotFound);
 
             m_Output.Write("[zOS/Boot] ACPI RSDP: ");
@@ -295,7 +295,7 @@ namespace {
 
         UEFI::Status OpenBootVolume() noexcept {
             UEFI::Status status = m_BootServices->OpenProtocol(m_ImageHandle, &UEFI::LoadedImageProtocolGuid, reinterpret_cast<void**>(&m_LoadedImage), m_ImageHandle, nullptr, UEFI::OpenProtocolGetProtocol);
-            if (UEFI::IsError(status)) 
+            if (UEFI::IsError(status))
                 return ReportFailure("open Load Image Protocol", status);
 
             m_LoadedImageProtocolOpen = true;
@@ -318,7 +318,7 @@ namespace {
             if (UEFI::IsError(status))
                 return ReportFailure("open boot volume", status);
 
-            if (m_RootDirectory == nullptr) 
+            if (m_RootDirectory == nullptr)
                 return ReportFailure("validate boot volume root", UEFI::DeviceError);
 
             m_Output.WriteLine("[zOS/Boot] Boot volume opened.");
@@ -328,7 +328,7 @@ namespace {
         UEFI::Status OpenKernelFile() noexcept {
             if (m_RootDirectory->Open == nullptr)
                 return ReportFailure("validate root file protocol", UEFI::Unsupported);
-            
+
             static UEFI::Char16 KernelPath[] = u"\\zOS\\Kernel.elf";
 
             const UEFI::Status status = m_RootDirectory->Open(m_RootDirectory, &m_KernelFile, KernelPath, UEFI::FileModeRead, 0);
@@ -343,7 +343,7 @@ namespace {
         }
 
         UEFI::Status ReadKernelImage() noexcept {
-            if (m_KernelFile->GetInfo == nullptr || m_KernelFile->Read == nullptr) 
+            if (m_KernelFile->GetInfo == nullptr || m_KernelFile->Read == nullptr)
                 return ReportFailure("validate kernel file protocol", UEFI::Unsupported);
 
             UEFI::UintN information_size = 0;
@@ -353,7 +353,7 @@ namespace {
                 return ReportFailure("query kernel file information size", failure_status);
             }
 
-            if (information_size < __builtin_offsetof(UEFI::FileInfo, FileName)) 
+            if (information_size < __builtin_offsetof(UEFI::FileInfo, FileName))
                 return ReportFailure("validate kernel file information size", UEFI::VolumeCorrupted);
 
             status = m_BootServices->AllocatePool(UEFI::MemoryType::LoaderData, information_size, &m_FileInformationBuffer);
@@ -361,7 +361,7 @@ namespace {
                 return ReportFailure("allocate kernel file information", status);
 
             status = m_KernelFile->GetInfo(m_KernelFile, &UEFI::FileInfoGuid, &information_size, m_FileInformationBuffer);
-            if (UEFI::IsError(status)) 
+            if (UEFI::IsError(status))
                 return ReportFailure("read kernel file information", status);
 
             const auto* information = static_cast<const UEFI::FileInfo*>(m_FileInformationBuffer);
@@ -384,7 +384,7 @@ namespace {
             status = m_KernelFile->Read(m_KernelFile, &bytes_read, m_KernelImage);
             if (UEFI::IsError(status))
                 return ReportFailure("read kernel image", status);
-            
+
             if (bytes_read != m_KernelImageSize)
                 return ReportFailure("read complete kernel image", UEFI::DeviceError);
 
@@ -546,7 +546,7 @@ namespace {
 
                 if (!TryAlignUpToPage(segment_end, aligned_segment_end))
                     return ReportValidationFailure("a kernel load segment cannot be page-aligned safely!");
-                
+
                 if (segment_start < minimum_address)
                     minimum_address = segment_start;
 
@@ -556,22 +556,22 @@ namespace {
                 found_nonempty_segment = true;
             }
 
-            if (!found_nonempty_segment || maximum_address <= minimum_address) 
+            if (!found_nonempty_segment || maximum_address <= minimum_address)
                 return ReportValidationFailure("kernel has no nonempty loadable memory range");
 
             const UEFI::Uint64 allocation_size = maximum_address - minimum_address;
-            if ((allocation_size % PageSize) != 0) 
+            if ((allocation_size % PageSize) != 0)
                 return ReportValidationFailure("kernel allocation span is not page-aligned");
-            
+
             const UEFI::Uint64 page_count = allocation_size / PageSize;
-            if (page_count == 0) 
+            if (page_count == 0)
                 return ReportValidationFailure("kernel allocation requires zero pages");
 
             UEFI::PhysicalAddress allocation_address = minimum_address;
             UEFI::Status status = m_BootServices->AllocatePages(UEFI::AllocateType::Address, UEFI::MemoryType::LoaderData, page_count, &allocation_address);
             if (UEFI::IsError(status))
                 return ReportFailure("allocate the kernel's physical memory span", status);
-            
+
             m_LoadedKernelBase = allocation_address;
             m_LoadedKernelSize = allocation_size;
             m_LoadedKernelPageCount = page_count;
@@ -582,7 +582,7 @@ namespace {
 
             auto* allocation = reinterpret_cast<void*>(static_cast<UEFI::UintN>(m_LoadedKernelBase));
             m_BootServices->SetMem(allocation, m_LoadedKernelSize, 0);
-        
+
             UEFI::UintN loaded_segment_index = 0;
             for (UEFI::UintN i = 0; i < header->ProgramHeaderCount; i++) {
                 const ProgramHeader& segment = program_headers[i];
@@ -684,7 +684,7 @@ namespace {
             if (m_KernelFile != nullptr) {
                 if (m_KernelFile->Close == nullptr)
                     return ReportFailure("validate kernel file close operation", UEFI::Unsupported);
-                
+
                 const UEFI::Status status = m_KernelFile->Close(m_KernelFile);
                 if (UEFI::IsError(status))
                     return ReportFailure("close the kernel file", status);
@@ -769,7 +769,7 @@ namespace {
 
             m_KernelStackSize = stack_size;
             m_KernelStackTop = stack_base + stack_size;
-            
+
             m_BootServices->SetMem(reinterpret_cast<void*>(static_cast<UEFI::UintN>(stack_base)), stack_size, 0);
 
             return UEFI::Success;
@@ -791,9 +791,9 @@ namespace {
         }
 
         UEFI::Status ResizeMemoryMapStorage(UEFI::UintN required_size, UEFI::UintN descriptor_size) noexcept {
-            if (descriptor_size == 0) 
+            if (descriptor_size == 0)
                 descriptor_size = sizeof(UEFI::MemoryDescriptor);
-            
+
             if (descriptor_size > MaximumAddress / MemoryMapSlackDescriptorCount)
                 return ReportFailure("calculate memory map slack", UEFI::OutOfResources);
 
@@ -807,14 +807,14 @@ namespace {
                 return ReportFailure("page-align memory map storage", UEFI::OutOfResources);
 
             const UEFI::UintN page_count = aligned_size / PageSize;
-            if (page_count == 0) 
+            if (page_count == 0)
                 return ReportFailure("calculate memory map page count", UEFI::OutOfResources);
 
             if (m_MemoryMapAllocated) {
                 const UEFI::Status release_status = m_BootServices->FreePages(m_MemoryMapBase, m_MemoryMapPageCount);
                 if (UEFI::IsError(release_status))
                     return ReportFailure("resize the UEFI memory map storage", release_status);
-                
+
                 m_MemoryMapAllocated = false;
                 m_MemoryMapBase = 0;
                 m_MemoryMapPageCount = 0;

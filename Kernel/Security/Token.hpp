@@ -50,7 +50,7 @@ namespace Zos::Kernel::Security {
         [[nodiscard]] constexpr Principal Identity() const noexcept { return m_Principal; }
         [[nodiscard]] constexpr Value InstanceId() const noexcept { return m_Instance; }
         [[nodiscard]] constexpr Value Privileges() const noexcept { return m_Privileges; }
-        
+
         [[nodiscard]] constexpr bool HasPrivilege(Value privilege) const noexcept {
             return IsValid() && privilege != 0 && (privilege & ~ABI::KnownPrivileges) == 0 && (m_Privileges & privilege) == privilege;
         }
@@ -62,7 +62,7 @@ namespace Zos::Kernel::Security {
     private:
         constexpr Token(Principal identity, Value instance, Value privileges) noexcept
             : m_Principal(identity), m_Instance(instance), m_Privileges(privileges) {}
-        
+
         Principal m_Principal{};
         Value m_Instance{};
         Value m_Privileges{};

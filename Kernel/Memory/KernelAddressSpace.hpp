@@ -51,7 +51,7 @@ namespace Zos::Kernel::Memory {
         [[nodiscard]] bool MapKernelSection(Uint64 start, Uint64 end, MappingOptions options) noexcept;
         [[nodiscard]] bool MapKernelImage() noexcept;
         [[nodiscard]] bool MapBootstrapRanges(const ::Zos::Boot::BootEnvironment& environment) noexcept;
-        
+
         [[nodiscard]] KernelAddressSpaceError MapDirectMemory(const ::Zos::Boot::BootEnvironment& environment) noexcept;
 
         [[nodiscard]] bool MapBootstrapMetadata() noexcept;
@@ -60,7 +60,7 @@ namespace Zos::Kernel::Memory {
         [[nodiscard]] bool ValidateMappings(const ::Zos::Boot::BootEnvironment& environment) const noexcept;
 
         [[nodiscard]] bool MapIdentityBytes(Uint64 base, Uint64 size, MappingOptions options) noexcept;
-        
+
         [[nodiscard]] bool EnsureIdentityPage(PhysicalAddress page, MappingOptions options) noexcept;
 
         PhysicalMemoryManager* m_PhysicalMemory{};

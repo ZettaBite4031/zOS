@@ -54,7 +54,7 @@ namespace Zos::Kernel::Objects {
     bool Object::SetSecurityPolicy(const Security::SecurityDescriptor& policy) noexcept {
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
-        if (!m_ObjectInitialized || m_SecurityPolicyInstalled || 
+        if (!m_ObjectInitialized || m_SecurityPolicyInstalled ||
             m_ReferenceCount != 1 || !policy.Validate(ValidRights()))
             return false;
 

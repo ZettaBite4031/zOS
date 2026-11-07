@@ -33,7 +33,7 @@ namespace Zos::Kernel::Memory {
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] VirtualSpan UsableSpan() const noexcept { return m_UsableSpan; }
         [[nodiscard]] VirtualAddress Bottom() const noexcept { return m_UsableSpan.Base; }
-        [[nodiscard]] VirtualAddress Top() const noexcept { 
+        [[nodiscard]] VirtualAddress Top() const noexcept {
             if (!m_Initialized) return {};
             return m_UsableSpan.Base + m_UsableSpan.SizeBytes();
         }
@@ -42,7 +42,7 @@ namespace Zos::Kernel::Memory {
             return m_VirtualReservation.IsValid() ? m_VirtualReservation.Base() : VirtualAddress{};
         }
 
-        [[nodiscard]] VirtualAddress UpperGuard() const noexcept { 
+        [[nodiscard]] VirtualAddress UpperGuard() const noexcept {
             return m_Initialized ? Top() : VirtualAddress{};
         }
 
@@ -56,7 +56,7 @@ namespace Zos::Kernel::Memory {
         }
 
         static const char* Describe(KernelStackInitializationError error) noexcept;
-        
+
     private:
         [[nodiscard]] bool RollbackInitialization(PhysicalMemoryManager& physical_memory, VirtualAddressAllocator& virtual_addresses, Architecture::AMD64::PageMap& page_map) noexcept;
 

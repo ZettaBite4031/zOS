@@ -31,9 +31,9 @@ extern "C" [[noreturn]] __attribute__((section(".text.KernelEntry"))) void Kerne
         "=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=\n"
     );
 
-    if (environment == nullptr) 
+    if (environment == nullptr)
         Kernel::Diagnostics::Fatal("Startup", "boot environment pointer is null");
-    
+
     Kernel::KernelRuntime& runtime = Kernel::GetKernelRuntime();
     Kernel::Initialization::Bootstrap(*environment, runtime);
 }

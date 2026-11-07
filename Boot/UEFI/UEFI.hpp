@@ -99,7 +99,7 @@ namespace Zos::Boot::UEFI {
       PalCode,
       PersistentMemory,
       UnacceptedMemory,
-      MaximumMemoryType,  
+      MaximumMemoryType,
     };
 
     struct MemoryDescriptor {

@@ -97,7 +97,7 @@ namespace Zos::Kernel::Memory {
         /*
          * Replace all live VAA metadata with equivalent allocations from
          * the permanent kernel heap.
-         * 
+         *
          * Existing VirtualReservation objects remain valid because their
          * stable IDs and spans do not change.
          */
@@ -109,7 +109,7 @@ namespace Zos::Kernel::Memory {
         [[nodiscard]] bool IsMetadataPromoted() const noexcept { return m_PermanentMetadata != nullptr; }
         [[nodiscard]] VirtualSpan ManagedRange() const noexcept { return m_ManagedRange; }
         [[nodiscard]] const VirtualAddressAllocatorStatistics& Statistics() const noexcept { return m_Statistics; }
-        
+
         [[nodiscard]] static const char* Describe(VirtualAllocationError error) noexcept;
         [[nodiscard]] static const char* Describe(VirtualAddressMetadataPromotionError error) noexcept;
 

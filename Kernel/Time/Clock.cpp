@@ -73,7 +73,7 @@ namespace Zos::Kernel::Time {
             m_Source = MonotonicClockSource::Hpet;
             m_FrequencyHz = hpet.FrequencyHz();
 
-            if (m_FrequencyHz == 0) 
+            if (m_FrequencyHz == 0)
                 return MonotonicClockInitializationError::NoStableClockSource;
         }
 

@@ -28,7 +28,7 @@ namespace Zos::Boot {
 
     /*
      * These values intentionally mirror EFI_MEMORY_TYPE.
-     * 
+     *
      * The boot protocol owns this representation so that the
      * kernel never depends on the UEFI implementation header.
      */
@@ -88,7 +88,7 @@ namespace Zos::Boot {
 
     /*
      * V2 resolves firmware-specific platform roots in the loader.
-     * 
+     *
      * The kernel receives the physical address of ACPI RSDP
      * rather than retaining a dependency on EFI_SYSTEM_TABLE
      */

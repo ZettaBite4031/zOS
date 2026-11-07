@@ -68,7 +68,7 @@ namespace Zos::Kernel::Memory {
         Uint64 remaining = size;
         Uint64 source_offset{};
 
-         while (remaining != 0) {
+        while (remaining != 0) {
             const auto translation = page_map.Translate(VirtualAddress(current));
             const VirtualAddress direct = Layout::DirectMapAddress(translation.Physical);
             if (!translation.Mapped || !HasAccess(translation.Options.Access, PageAccess::User | PageAccess::Write) || direct.IsNull())

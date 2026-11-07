@@ -28,7 +28,7 @@ namespace {
     }
 
     [[nodiscard]] KernelHeap& BoundHeap() noexcept {
-        if (g_KernelHeap == nullptr) 
+        if (g_KernelHeap == nullptr)
             Zos::Kernel::Diagnostics::Fatal("C++ Runtime", "dynamic allocation requestedbefore kernel heap binding");
         return *g_KernelHeap;
     }
@@ -59,7 +59,7 @@ namespace {
         void* allocation = nullptr;
         const KernelHeapError error = BoundHeap().Allocate(static_cast<Uint64>(NormalizeSize(size)), allocation, static_cast<Uint64>(alignment));
         if (error == KernelHeapError::Success) {
-            if (allocation == nullptr) 
+            if (allocation == nullptr)
                 Zos::Kernel::Diagnostics::Fatal("C++ Runtime", "kernel heap reported allocation success with a null pointer");
             return allocation;
         }

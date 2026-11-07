@@ -24,7 +24,7 @@ namespace Zos::Kernel::IPC {
         if (!m_Initialized) return PortError::NotInitialized;
         if (!sender.IsInitialized() || sender.State() != Processes::ProcessState::Active || !sender.SecurityToken().IsValid())
             return PortError::InvalidSender;
-        
+
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
 

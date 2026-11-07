@@ -4,9 +4,9 @@ extern "C" void InterruptDispatch(Zos::Kernel::Architecture::AMD64::InterruptCon
 
 /*
  * All 256 runtime-generated vector trampolines converge here.
- * 
+ *
  * On entry the stack has already been normalized to:
- * 
+ *
  *      Vector
  *      ErrorCode
  *      RIP
@@ -14,7 +14,7 @@ extern "C" void InterruptDispatch(Zos::Kernel::Architecture::AMD64::InterruptCon
  *      RFLAGS
  *      [old RSP]
  *      [old SS]
- * 
+ *
  * The final two fields only exist when the processor performed
  * a stack switch
  */
@@ -66,8 +66,8 @@ __asm__(
      *
      * The interrupted R12 value is already safely stored in
      * the register frame above.
-     * 
-     * R12 is callee-saved under the SysV ABI, which allows 
+     *
+     * R12 is callee-saved under the SysV ABI, which allows
      * recovery of the original interrupt-frame stack pointer
      * even after aligning RSP for the C++ call.
      */
