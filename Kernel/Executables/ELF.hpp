@@ -107,6 +107,7 @@ namespace Zos::Kernel::Executables::ELF {
         FiniArraySize = 28,
         Flags = 30,
         GnuHash = 0x6FFFFEF5,
+        RelaCount = 0x6FFFFFF9,
         Flags1 = 0x6FFFFFFB,
     };
 

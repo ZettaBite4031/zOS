@@ -20,6 +20,7 @@ namespace Zos::Kernel::Initialization {
 
             Memory::InitializePermanent(runtime.Memory, runtime.Boot);
             Platform::Initialize(runtime.Platform, runtime.Time, runtime.Boot, runtime.Architecture, runtime.Memory);
+            runtime.Drivers.Initialize(runtime.Memory);
             Processes::Initialize(runtime.Processes, runtime.Memory);
             Scheduling::Initialize(runtime);
             Userspace::Initialize(runtime.Userspace, runtime.Architecture);

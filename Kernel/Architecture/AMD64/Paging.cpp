@@ -916,6 +916,35 @@ namespace Zos::Kernel::Architecture::AMD64 {
         return MappingError::Success;
     }
 
+    MappingError PageMap::SetDirectMapWritable(PhysicalAddress phys_addr, bool writable) noexcept {
+        ScopedInterruptDisable guard{};
+
+        if (!IsInitialized()) return MappingError::NotInitialized;
+        if (m_KernelPageMap != nullptr || !IsActive()) return MappingError::InvalidPermissions;
+        if (!phys_addr.IsPageAligned() || !Layout::IsDirectMappable(phys_addr)) return MappingError::InvalidPhysicalAddress;
+
+        const VirtualAddress virt_addr = Layout::DirectMapAddress(phys_addr);
+        MappingError error = MappingError::Success;
+        Entry* pml4 = TablePointer(m_RootTable);
+        if (pml4 == nullptr) return MappingError::CorruptPageTable;
+        Entry* pdpt = ResolveExistingNextTable(pml4, Pml4Index(virt_addr), error);
+        if (pdpt == nullptr) return error;
+        Entry* pd = ResolveExistingNextTable(pdpt, PdptIndex(virt_addr), error);
+        if (pd == nullptr) return error;
+        Entry* pt = ResolveExistingNextTable(pd, PdIndex(virt_addr), error);
+        if (pt == nullptr) return error;
+
+        Entry& leaf = pt[PtIndex(virt_addr)];
+        if ((leaf & Present) == 0) return MappingError::NotMapped;
+        if (EntryAddress(leaf) != phys_addr || (leaf & (User | PageWriteThrough | PageCacheDisable)) != 0 ||
+            (leaf & (Global | NoExecute)) != (Global | NoExecute)) return MappingError::InvalidPermissions;
+
+        if (writable) leaf |= Writable;
+        else leaf &= ~Writable;
+        InvalidatePage(virt_addr);
+        return MappingError::Success;
+    }
+
     MappingError PageMap::UnmapPage(VirtualAddress virt_addr) noexcept {
         ScopedInterruptDisable guard{};
 

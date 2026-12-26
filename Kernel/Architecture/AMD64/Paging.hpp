@@ -97,6 +97,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
 
         [[nodiscard]] MappingError MapPage(Memory::VirtualAddress virt_addr, Memory::PhysicalAddress phys_addr, Memory::MappingOptions options) noexcept;
         [[nodiscard]] MappingError MapRange(Memory::VirtualAddress virt_addr, Memory::PhysicalAddress phys_addr, Memory::Uint64 page_count, Memory::MappingOptions options) noexcept;
+        [[nodiscard]] MappingError SetDirectMapWritable(Memory::PhysicalAddress phys_addr, bool writable) noexcept;
         [[nodiscard]] MappingError UnmapPage(Memory::VirtualAddress virt_addr) noexcept;
 
         [[nodiscard]] TranslationResult Translate(Memory::VirtualAddress virt_addr) const noexcept;

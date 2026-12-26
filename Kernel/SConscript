@@ -1,5 +1,6 @@
 from pathlib import Path
 from SCons.Script import Action, File
+from DriverImages import BuildEmbeddedDriver
 
 Import("kernel_environment", "output_root", "native_images", "native_modules", "tests")
 
@@ -75,6 +76,9 @@ if embedded_modules:
         action=Action(EmbedModules, "Embedding native ZDL images", varlist=["EMBEDDED_MODULES"]),
         EMBEDDED_MODULES=[module for module, _ in embedded_modules])
     kernel_objects.append(kernel_environment.Object(target=f"{component_output}/Generated/Modules.o", source=module_source))
+
+if tests == "Full":
+    kernel_objects.append(BuildEmbeddedDriver(kernel_environment, output_root, component_directory.parent))
 
 kernel = kernel_environment.Command(target=f"{component_output}/Kernel.elf", source=kernel_objects,
                                     action="$LINK $KERNEL_LINKFLAGS --script=$KERNEL_LINKER_SCRIPT --entry=KernelEntry -o $TARGET $SOURCES",
