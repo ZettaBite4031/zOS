@@ -1,6 +1,6 @@
 # Native module loading: Step 27 contract
 
-This is the design gate for the next milestone. **No dynamic module loader or driver ABI is implemented by the Era III cleanup.** The current executable path still loads kernel-selected embedded static ELF64 images.
+This is the design gate for Step 27. An initial native ZDL loader is now present in the working tree, including embedded modules, preparation-time linking, and integration probes. It has not yet passed the required boot acceptance matrix. The privileged driver ABI remains future work.
 
 ## Authority and identity
 

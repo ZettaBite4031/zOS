@@ -220,7 +220,7 @@ namespace Zos::Kernel::Scheduling {
         Diagnostics::Fatal("Thread", "kernel thread entry returned before termination scheduling exists");
     }
 
-    ThreadUserModeError Thread::ConfigureUserMode(Memory::VirtualAddress entry, Memory::VirtualAddress stack_top) noexcept {
+    ThreadUserModeError Thread::ConfigureUserMode(Memory::VirtualAddress entry, Memory::VirtualAddress stack_top, Memory::VirtualAddress startup_data) noexcept {
         if (!m_Initialized) return ThreadUserModeError::NotInitialized;
         if (m_UserModeConfigured) return ThreadUserModeError::AlreadyConfigured;
         if (m_State != ThreadState::Ready) return ThreadUserModeError::InvalidState;
@@ -231,6 +231,8 @@ namespace Zos::Kernel::Scheduling {
         if (entry.IsNull() || stack_top.IsNull() ||
             !Architecture::AMD64::PageMap::IsCanonical(entry) ||
             !Architecture::AMD64::PageMap::IsCanonical(stack_top) ||
+            (!startup_data.IsNull() && (!Architecture::AMD64::PageMap::IsCanonical(startup_data) ||
+                startup_data.Value() >= 0x0000800000000000ULL)) ||
             entry.Value() >= 0x0000800000000000ULL ||
             stack_top.Value() >= 0x0000800000000000ULL ||
             (stack_top.Value() & 0xFULL) != 0 ||
@@ -258,8 +260,20 @@ namespace Zos::Kernel::Scheduling {
             Memory::HasAccess(stack.Options.Access, Memory::PageAccess::Global))
             return ThreadUserModeError::InvalidStackMapping;
 
+        if (!startup_data.IsNull()) {
+            const auto startup = address_space->Translate(startup_data);
+            if (!startup.Mapped ||
+                !Memory::HasAccess(startup.Options.Access, Memory::PageAccess::Read) ||
+                !Memory::HasAccess(startup.Options.Access, Memory::PageAccess::User) ||
+                Memory::HasAccess(startup.Options.Access, Memory::PageAccess::Write) ||
+                Memory::HasAccess(startup.Options.Access, Memory::PageAccess::Execute) ||
+                Memory::HasAccess(startup.Options.Access, Memory::PageAccess::Global))
+                return ThreadUserModeError::InvalidState;
+        }
+
         m_UserEntry = entry;
         m_UserStackTop = stack_top;
+        m_UserStartupData = startup_data;
         m_UserModeConfigured = true;
 
         return ThreadUserModeError::Success;
@@ -280,7 +294,7 @@ namespace Zos::Kernel::Scheduling {
         if (Architecture::AMD64::CurrentKernelEntryStack() != m_Stack->Top())
             Diagnostics::Fatal("Thread", "kernel entry stack does not match the user thread kernel stack");
 
-        Architecture::AMD64::EnterUserMode(m_UserEntry, m_UserStackTop);
+        Architecture::AMD64::EnterUserMode(m_UserEntry, m_UserStackTop, m_UserStartupData);
     }
 
     void Thread::Print() const noexcept {

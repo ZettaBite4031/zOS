@@ -6,7 +6,8 @@
 
 namespace Zos::Kernel::Processes {
     UserProcessLaunchError UserProcessInstance::Prepare(ProcessId process_id, Scheduling::ThreadId thread_id, const Executables::ExecutableImageView& executable, const Executables::UserExecutableLoadOptions& load_options,
-        Memory::Uint64 kernel_stack_pages, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map, ABI::SecurityValue service_id, const Process* authority) noexcept {
+        Memory::Uint64 kernel_stack_pages, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map,
+        ABI::SecurityValue service_id, const Process* authority, const Modules::ModuleRepository* modules) noexcept {
         if (m_State != UserProcessLaunchState::Empty || m_Process.IsInitialized() || m_Thread.IsInitialized() || m_Image.IsLoaded())
             return UserProcessLaunchError::AlreadyLaunched;
 
@@ -27,13 +28,20 @@ namespace Zos::Kernel::Processes {
             return m_LastError = UserProcessLaunchError::ImageLoadFailed;
         }
 
+        const Modules::ModuleRepository empty_repository{};
+        const auto module_error = m_Process.Modules().LinkExecutable(executable, modules == nullptr ? empty_repository : *modules);
+        if (module_error != Modules::ModuleLoadError::Success) {
+            m_State = UserProcessLaunchState::Failed;
+            return m_LastError = UserProcessLaunchError::ModuleLinkFailed;
+        }
+
         const auto thread_error = m_Thread.InitializeKernel(thread_id, m_Process, &ThreadEntry, this, physical_memory, kernel_addresses, kernel_page_map, kernel_stack_pages);
         if (thread_error != Scheduling::ThreadInitializationError::Success) {
            m_State = UserProcessLaunchState::Failed;
             return m_LastError = UserProcessLaunchError::ThreadInitializationFailed;
         }
 
-        const auto user_mode_error = m_Thread.ConfigureUserMode(m_Image.EntryPoint(), m_Image.StackTop());
+        const auto user_mode_error = m_Thread.ConfigureUserMode(m_Image.EntryPoint(), m_Image.StackTop(), m_Process.Modules().RuntimeBootstrap());
         if (user_mode_error != Scheduling::ThreadUserModeError::Success) {
            m_State = UserProcessLaunchState::Failed;
             return m_LastError = UserProcessLaunchError::UserModeConfigurationFailed;
@@ -46,7 +54,8 @@ namespace Zos::Kernel::Processes {
 
     UserProcessLaunchError UserProcessInstance::Start(Scheduling::Scheduler& scheduler) noexcept {
         if (m_State != UserProcessLaunchState::Prepared || !m_Process.IsInitialized() || !m_Thread.IsInitialized() ||
-            !m_Image.IsLoaded() || !m_Thread.UserModeConfigured() || !m_Process.SecurityToken().IsUserToken() || !m_Process.InitialCapabilitiesOpen())
+            !m_Image.IsLoaded() || !m_Thread.UserModeConfigured() || !m_Process.SecurityToken().IsUserToken() ||
+            !m_Process.InitialCapabilitiesOpen() || !m_Process.Modules().IsLinked())
             return UserProcessLaunchError::InvalidDependency;
 
         if (!scheduler.IsInitialized() || !scheduler.PreemptionEnabled() || !Architecture::AMD64::InterruptsEnabled())
@@ -99,6 +108,7 @@ namespace Zos::Kernel::Processes {
         case UserProcessLaunchError::InvalidDependency: return "invalid process launch dependency";
         case UserProcessLaunchError::ProcessInitializationFailed: return "process address-space initialization failed";
         case UserProcessLaunchError::ImageLoadFailed: return "native ELF image load failed";
+        case UserProcessLaunchError::ModuleLinkFailed: return "native executable module graph link failed";
         case UserProcessLaunchError::ThreadInitializationFailed: return "process main thread initialization failed";
         case UserProcessLaunchError::UserModeConfigurationFailed: return "process user-mode configuration failed";
         case UserProcessLaunchError::SchedulerRegistrationFailed: return "process scheduling registration failed";

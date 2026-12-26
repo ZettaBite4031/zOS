@@ -27,7 +27,7 @@ zOS is experimental. The kernel now boots through UEFI, sets up its own physical
 
 ## Current milestone
 
-**Eras I–III are complete through Step 26 and the Era III cleanup.** Native applications and services run with explicit identities and capabilities. **Next: Step 27, native module loading**, beginning Era IV. See the [security contract](Documentation/Security.md) and [module entry conditions](Documentation/Modules.md).
+**Eras I–III are complete through Step 26 and the Era III cleanup.** Native applications and services run with explicit identities and capabilities. **In progress: Step 27, native module loading**, beginning Era IV. The initial ZDL implementation awaits boot acceptance. See the [security contract](Documentation/Security.md) and [module entry conditions](Documentation/Modules.md).
 
 Implemented and exercised in single-CPU QEMU/OVMF:
 
@@ -40,7 +40,7 @@ Implemented and exercised in single-CPU QEMU/OVMF:
 - Supervised user-mode services, immutable tokens/default-deny policies, explicit initial delegation, user-copy checks, resource budgets, and eager legacy FP state isolation
 - BSP allocator serialization under preemption, explicit mutex abandonment on owner exit/fault, reproducible policy/tool tests, and Debug/Release Full/Core boot profiles
 
-The kernel retains process/image/stack resources after termination. SMP, multiple user threads per process, general reaping, module loading, public exec/service discovery, filesystems, disk drivers, networking, and desktop facilities remain future work. This is an experimental foundation with tested boundaries, not a general-purpose sensitive-workload environment.
+The kernel retains process/image/stack resources after termination. SMP, multiple user threads per process, general reaping, validated module loading, public exec/service discovery, filesystems, disk drivers, networking, and desktop facilities remain future work. This is an experimental foundation with tested boundaries, not a general-purpose sensitive-workload environment.
 
 ## Design principles
 

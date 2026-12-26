@@ -82,6 +82,9 @@ namespace Zos::Kernel::Processes {
         m_OwnsPageMap = true;
         m_InitialCapabilitiesOpen = true;
 
+        if (m_Modules.Initialize(*this, physical_memory, heap) != Modules::ModuleLoadError::Success)
+            return ProcessInitializationError::ModuleManagerInitializationFailed;
+
         m_ThreadHead = nullptr;
         m_ThreadTail = nullptr;
         m_ThreadCount = 0;
@@ -229,6 +232,7 @@ namespace Zos::Kernel::Processes {
         case ProcessInitializationError::ObjectInitializationFailed: return "failed to initialize process object identity";
         case ProcessInitializationError::HandleTableInitializationFailed: return "failed to initialize process handle table";
         case ProcessInitializationError::UserMappingInitializationFailed: return "failed to initialize process user mapping state";
+        case ProcessInitializationError::ModuleManagerInitializationFailed: return "failed to initialize process module state";
         default: return "unknown process initialization error";
         }
     }

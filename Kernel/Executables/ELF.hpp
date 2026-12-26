@@ -19,6 +19,7 @@ namespace Zos::Kernel::Executables::ELF {
 
     enum class FileType : Uint16 {
         Executable = 2,
+        Dynamic = 3,
     };
 
     enum class Machine : Uint16 {
@@ -32,6 +33,10 @@ namespace Zos::Kernel::Executables::ELF {
         Interpreter = 3,
         Note = 4,
         ProgramHeader = 6,
+        Tls = 7,
+        GnuEhFrame = 0x6474E550,
+        GnuStack = 0x6474E551,
+        GnuRelro = 0x6474E552,
     };
 
     enum ProgramFlag : Uint32 {
@@ -71,4 +76,102 @@ namespace Zos::Kernel::Executables::ELF {
     } __attribute__((packed));
 
     static_assert(sizeof(ProgramHeader) == 56);
+
+    enum class DynamicTag : Uint64 {
+        Null = 0,
+        Needed = 1,
+        Hash = 4,
+        StringTable = 5,
+        SymbolTable = 6,
+        Rela = 7,
+        RelaSize = 8,
+        RelaEntrySize = 9,
+        StringTableSize = 10,
+        SymbolEntrySize = 11,
+        Init = 12,
+        Fini = 13,
+        Soname = 14,
+        Symbolic = 16,
+        Rel = 17,
+        RelSize = 18,
+        RelEntrySize = 19,
+        TextRel = 22,
+        PltRelocationSize = 2,
+        PltGot = 3,
+        PltRelocationType = 20,
+        JumpRelocations = 23,
+        BindNow = 24,
+        InitArray = 25,
+        FiniArray = 26,
+        InitArraySize = 27,
+        FiniArraySize = 28,
+        Flags = 30,
+        GnuHash = 0x6FFFFEF5,
+        Flags1 = 0x6FFFFFFB,
+    };
+
+    struct DynamicEntry final {
+        DynamicTag Tag{};
+        Uint64 Value{};
+    } __attribute__((packed));
+
+    static_assert(sizeof(DynamicEntry) == 16);
+
+    struct Symbol final {
+        Uint32 Name{};
+        Uint8 Information{};
+        Uint8 Other{};
+        Uint16 SectionIndex{};
+        Uint64 Value{};
+        Uint64 Size{};
+    } __attribute__((packed));
+
+    static_assert(sizeof(Symbol) == 24);
+
+    struct Rela final {
+        Uint64 Offset{};
+        Uint64 Information{};
+        long long Addend{};
+    } __attribute__((packed));
+
+    static_assert(sizeof(Rela) == 24);
+
+    enum class SymbolBinding : Uint8 {
+        Local = 0,
+        Global = 1,
+        Weak = 2,
+    };
+
+    enum class SymbolType : Uint8 {
+        None = 0,
+        Object = 1,
+        Function = 2,
+    };
+
+    enum class Amd64Relocation : Uint32 {
+        None = 0,
+        Absolute64 = 1,
+        GlobDat = 6,
+        JumpSlot = 7,
+        Relative = 8,
+    };
+
+    inline constexpr Uint16 UndefinedSection{ 0 };
+    inline constexpr Uint64 DynamicFlagTextRel{ 1ULL << 2 };
+
+    [[nodiscard]] constexpr SymbolBinding Binding(Uint8 information) noexcept {
+        return static_cast<SymbolBinding>(information >> 4);
+    }
+
+    [[nodiscard]] constexpr SymbolType Type(Uint8 information) noexcept {
+        return static_cast<SymbolType>(information & 0x0F);
+    }
+
+    [[nodiscard]] constexpr Uint32 RelocationType(Uint64 information) noexcept {
+        return static_cast<Uint32>(information);
+    }
+
+    [[nodiscard]] constexpr Uint32 RelocationSymbol(Uint64 information) noexcept {
+        return static_cast<Uint32>(information >> 32);
+    }
 }

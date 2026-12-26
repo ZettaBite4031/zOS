@@ -13,7 +13,7 @@ sys.path.insert(0, str(repo_root / "BuildSystem"))
 from Environments import CreateKernelEnvironment, CreateUefiEnvironment, CreateUserEnvironment
 from Execution import CreateQemuCommand
 from Toolchain import Toolchain
-from UserImages import BuildRuntimeObjects, BuildNativeImages
+from UserImages import BuildRuntimeObjects, BuildNativeImages, BuildNativeModules
 
 configuration = ARGUMENTS.get("Configuration", "Debug")
 tests = ARGUMENTS.get("Tests", "Full")
@@ -30,10 +30,11 @@ kernel_environment = CreateKernelEnvironment(repo_root, toolchain, configuration
 kernel_environment.Append(CPPDEFINES=[("ZOS_INTEGRATION_TESTS", int(tests == "Full"))])
 user_environment = CreateUserEnvironment(repo_root, toolchain, configuration)
 user_runtime_objects = BuildRuntimeObjects(user_environment, output_root, repo_root)
-native_images = BuildNativeImages(user_environment, output_root, repo_root, user_runtime_objects, tests)
+native_modules = BuildNativeModules(user_environment, output_root, repo_root, tests)
+native_images = BuildNativeImages(user_environment, output_root, repo_root, user_runtime_objects, native_modules, tests)
 loader = SConscript("Boot/UEFI/SConscript", exports={"uefi_environment": uefi_environment, "output_root": output_root})
 kernel = SConscript("Kernel/SConscript", exports={"kernel_environment": kernel_environment, "output_root": output_root,
-                                                 "native_images": native_images, "tests": tests})
+                                                 "native_images": native_images, "native_modules": native_modules, "tests": tests})
 host_execution_environment = os.environ.copy()
 host_execution_environment["PATH"] = f"{toolchain.Bin}{os.pathsep}{host_execution_environment.get('PATH', '')}"
 host_environment = Environment(tools=[], ENV=host_execution_environment)
@@ -123,6 +124,21 @@ def VerifyUserProgram(target, source, env):
     return 0
 
 
+def VerifyUserModule(target, source, env):
+    image = Path(str(source[0]))
+    headers = subprocess.check_output([env["LLVM_READOBJ"], "--file-headers", "--program-headers", str(image)], text=True, stderr=subprocess.STDOUT)
+    symbols = subprocess.check_output([env["LLVM_NM"], "--defined-only", str(image)], text=True, stderr=subprocess.STDOUT)
+    required_headers = ("Format: elf64-x86-64", "Arch: x86_64", "Type: SharedObject")
+    if any(value not in headers for value in required_headers) or "__zos_zdl_descriptor" not in symbols:
+        print(headers)
+        print(symbols)
+        raise RuntimeError("Invalid native ZDL image or missing descriptor symbol")
+    stamp = Path(str(target[0]))
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    stamp.write_text("Native ZDL image verified.\n", encoding="utf-8")
+    return 0
+
+
 def RunQemu(target, source, env):
     command = CreateQemuCommand(repo_root, toolchain, configuration, architecture, tests=tests)
 
@@ -180,13 +196,16 @@ kernel_verification = host_environment.Command(target=f"{output_root}/Verificati
 user_verifications = [host_environment.Command(target=f"{output_root}/Verification/{image.Name}.stamp", source=node,
                                                action=Action(VerifyUserProgram, f"Verifying {image.Name} ELF $SOURCE"))
                       for image, node in native_images]
+module_verifications = [host_environment.Command(target=f"{output_root}/Verification/{module.Name}.stamp", source=node,
+                                                  action=Action(VerifyUserModule, f"Verifying {module.Name} ZDL $SOURCE"))
+                        for module, node in native_modules]
 staged_loader = host_environment.Command(target=f"{output_root}/ESP/EFI/BOOT/BOOTX64.EFI", source=loader,
                                          action=Action(CopyFile, "Staging $TARGET"))
 staged_kernel = host_environment.Command(target=f"{output_root}/ESP/zOS/Kernel.elf", source=kernel,
                                          action=Action(CopyFile, "Staging $TARGET"))
 ovmf_variables = host_environment.Command(target=f"{output_root}/Firmware/OVMF_VARS.fd", source=str(toolchain.OvmfVariablesTemplate),
                                           action=Action(CopyFile, "Preparing OVMF variable store $TARGET"))
-verification = [loader_verification, kernel_verification, *user_verifications]
+verification = [loader_verification, kernel_verification, *user_verifications, *module_verifications]
 build_products = [*verification, staged_loader, staged_kernel]
 Default(build_products)
 Alias("build", build_products)

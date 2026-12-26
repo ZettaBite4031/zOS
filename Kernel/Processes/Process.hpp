@@ -3,6 +3,7 @@
 #include <Kernel/Architecture/AMD64/Paging.hpp>
 #include <Kernel/Memory/PhysicalMemory.hpp>
 #include <Kernel/Memory/UserMappings.hpp>
+#include <Kernel/Modules/ModuleManager.hpp>
 #include <Kernel/Objects/HandleTable.hpp>
 #include <Kernel/Objects/Object.hpp>
 #include <Kernel/UserFault.hpp>
@@ -33,6 +34,7 @@ namespace Zos::Kernel::Processes {
         ObjectInitializationFailed,
         HandleTableInitializationFailed,
         UserMappingInitializationFailed,
+        ModuleManagerInitializationFailed,
     };
 
     struct ProcessFaultRecord final {
@@ -94,6 +96,9 @@ namespace Zos::Kernel::Processes {
         [[nodiscard]] const ProcessFaultRecord& FaultRecord() const noexcept { return m_FaultRecord; }
         [[nodiscard]] const ProcessExitRecord& ExitRecord() const noexcept { return m_ExitRecord; }
 
+        [[nodiscard]] Modules::ModuleManager& Modules() noexcept { return m_Modules; }
+        [[nodiscard]] const Modules::ModuleManager& Modules() const noexcept { return m_Modules; }
+
         [[nodiscard]] bool BeginUserFaultTermination(Memory::Uint64 thread_id, const UserFault& fault) noexcept;
         [[nodiscard]] bool BeginNormalExit(Memory::Uint64 thread_id, Memory::Uint32 status) noexcept;
 
@@ -124,6 +129,8 @@ namespace Zos::Kernel::Processes {
 
         Objects::HandleTable m_Handles{};
         Memory::UserMappings m_Mappings{};
+
+        Modules::ModuleManager m_Modules{};
 
         Scheduling::Thread* m_ThreadHead{};
         Scheduling::Thread* m_ThreadTail{};

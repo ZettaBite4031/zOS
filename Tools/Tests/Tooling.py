@@ -29,6 +29,7 @@ class BuildEnvironment(dict):
     def __init__(self, **kwargs):
         super().__init__(kwargs)
         self.objects = []
+        self.commands = []
 
     def Append(self, **kwargs):
         for key, value in kwargs.items():
@@ -39,6 +40,7 @@ class BuildEnvironment(dict):
         return kwargs["target"]
 
     def Command(self, **kwargs):
+        self.commands.append(kwargs)
         return [kwargs["target"]]
 
     def Depends(self, *args):
@@ -103,6 +105,15 @@ class ImageBuildTests(unittest.TestCase):
         self.assertTrue(any("b/Main.cpp.o" in target for target in targets))
         self.assertTrue(any("a/Main.c.o" in target for target in targets))
 
+    def test_native_elf_selects_defined_link_flags(self):
+        source = Path("/tmp/zos/Main.cpp")
+        script = types.SimpleNamespace(abspath="Linker.ld")
+        for libraries, flags in (((), "$USER_LINKFLAGS"), (("Math.zdl",), "$DYNAMIC_USER_LINKFLAGS")):
+            with self.subTest(libraries=libraries):
+                environment = BuildEnvironment(OBJSUFFIX=".o")
+                Images.BuildNativeElf(environment, "out", "Probe", [source], [], script, libraries=libraries)
+                self.assertEqual(environment.commands[0]["action"].split()[1], flags)
+
     def test_duplicate_source_is_rejected(self):
         source = Path("/tmp/zos/Main.cpp")
         with self.assertRaises(ValueError):
@@ -122,6 +133,12 @@ class ImageBuildTests(unittest.TestCase):
                 Images.ImageDescriptions()
         with self.assertRaises(ValueError):
             Images.ImageDescriptions("unknown")
+        modules = Images.ModuleDescriptions("Full")
+        self.assertTrue(modules)
+        self.assertEqual(Images.ModuleDescriptions("Core"), ())
+        with patch.object(Images, "NATIVE_MODULES", (modules[0], modules[0])):
+            with self.assertRaises(ValueError):
+                Images.ModuleDescriptions()
 
     def test_c_and_cpp_share_target_and_safety_flags(self):
         toolchain = types.SimpleNamespace(Bin=Path("/tmp/bin"), Clang="clang", ClangXX="clang++", Lld="ld.lld", LldLink="lld-link")

@@ -79,7 +79,7 @@ namespace Zos::Kernel::Scheduling {
 
         [[nodiscard]] ThreadSwitchError SwitchTo(Thread& next) noexcept;
 
-        [[nodiscard]] ThreadUserModeError ConfigureUserMode(Memory::VirtualAddress entry, Memory::VirtualAddress stack_top) noexcept;
+        [[nodiscard]] ThreadUserModeError ConfigureUserMode(Memory::VirtualAddress entry, Memory::VirtualAddress stack_top, Memory::VirtualAddress startup_data = {}) noexcept;
 
         [[noreturn]] void EnterUserMode() noexcept;
 
@@ -87,6 +87,7 @@ namespace Zos::Kernel::Scheduling {
 
         [[nodiscard]] Memory::VirtualAddress UserEntry() const noexcept { return m_UserEntry; }
         [[nodiscard]] Memory::VirtualAddress UserStackTop() const noexcept { return m_UserStackTop; }
+        [[nodiscard]] Memory::VirtualAddress UserStartupData() const noexcept { return m_UserStartupData; }
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] ThreadId Id() const noexcept { return m_Id; }
@@ -149,6 +150,7 @@ namespace Zos::Kernel::Scheduling {
 
         Memory::VirtualAddress m_UserEntry{};
         Memory::VirtualAddress m_UserStackTop{};
+        Memory::VirtualAddress m_UserStartupData{};
 
         bool m_OwnsStack{};
         bool m_ContextReady{};

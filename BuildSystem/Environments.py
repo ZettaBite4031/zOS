@@ -48,4 +48,6 @@ def CreateUserEnvironment(repo_root: Path, toolchain: Toolchain, config: str):
     environment["LINK"] = str(toolchain.Lld)
     environment.Append(CCFLAGS=[*ELF_FLAGS, "-fno-builtin", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables"])
     environment["USER_LINKFLAGS"] = list(ELF_LINK_FLAGS)
+    environment["DYNAMIC_USER_LINKFLAGS"] = ["-nostdlib", "--gc-sections", "--hash-style=sysv", "--no-as-needed", "-z", "now", "-z", "max-page-size=0x1000"]
+    environment["ZDL_LINKFLAGS"] = ["-nostdlib", "-shared", "--gc-sections", "--hash-style=sysv", "-z", "now", "-z", "max-page-size=0x1000"]
     return environment

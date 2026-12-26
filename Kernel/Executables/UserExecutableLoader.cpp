@@ -165,7 +165,7 @@ namespace Zos::Kernel::Executables {
         for (Uint64 index = 0; index < header->ProgramHeaderCount; index++) {
             const ELF::ProgramHeader& program = program_headers[index];
 
-            if (program.Type == ELF::ProgramType::Interpreter || program.Type == ELF::ProgramType::Dynamic)
+            if (program.Type == ELF::ProgramType::Interpreter)
                 return UserExecutableLoadError::DynamicImageUnsupported;
 
             if (program.Type != ELF::ProgramType::Load || program.MemorySize == 0)
@@ -396,7 +396,7 @@ namespace Zos::Kernel::Executables {
 
         output.m_Loaded = true;
 
-        Diagnostics::Write("[zOS/ELF] ELF64 AMD64 static executable validated.\n");
+        Diagnostics::Write("[zOS/ELF] ELF64 AMD64 executable validated.\n");
         Diagnostics::Write("[zOS/ELF] Load segments: ");
         Diagnostics::WriteDecimal(load_segment_count);
         Diagnostics::Write("\n");
@@ -423,7 +423,7 @@ namespace Zos::Kernel::Executables {
         case UserExecutableLoadError::UnsupportedMachine: return "user executable does not target AMD64";
         case UserExecutableLoadError::InvalidHeader: return "user executable ELF header is invalid";
         case UserExecutableLoadError::InvalidProgramHeaderTable: return "user executable program-header table is invalid";
-        case UserExecutableLoadError::DynamicImageUnsupported: return "dynamic or interpreted user executables are not supported yet";
+        case UserExecutableLoadError::DynamicImageUnsupported: return "ELF interpreter handoff is not supported";
         case UserExecutableLoadError::TooManyLoadSegments: return "user executable contains too many load segments";
         case UserExecutableLoadError::InvalidSegment: return "user executable contains an invalid load segment";
         case UserExecutableLoadError::UnsupportedSegmentPermissions: return "user executable requests unsupported segment permissions";

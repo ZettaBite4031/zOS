@@ -29,7 +29,8 @@ REQUIRED = (
     "[zOS/Memory] BSP allocator preemption stress verified.",
     "[zOS/Mutex] Exiting owner wakes waiters as abandoned.",
     "[zOS/Mutex] Faulting owner wakes waiters as abandoned.",
-    "[zOS/Cleanup] Era III cleanup verified.",
+    "[zOS/ZDL] Native ZDL imports, initialization, permissions, and rollback verified.",
+    "[zOS/Step27] Native module loader verified.",
     "[zOS/Kernel] Permanent kernel runtime entered.",
 )
 CORE_REQUIRED = (

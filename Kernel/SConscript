@@ -1,7 +1,7 @@
 from pathlib import Path
 from SCons.Script import Action, File
 
-Import("kernel_environment", "output_root", "native_images", "tests")
+Import("kernel_environment", "output_root", "native_images", "native_modules", "tests")
 
 component_output = f"{output_root}/Kernel"
 component_directory = Path(Dir(".").srcnode().abspath)
@@ -44,6 +44,38 @@ embedded_source = kernel_environment.Command(
     action=Action(EmbedUserImages, "Embedding native user ELF images", varlist=["EMBEDDED_IMAGE_SYMBOLS"]),
     EMBEDDED_IMAGE_SYMBOLS=[image.Symbol for image, _ in native_images])
 kernel_objects.append(kernel_environment.Object(target=f"{component_output}/Generated/UserImages.o", source=embedded_source))
+
+
+def EmbedModules(target, source, env):
+    modules = env["EMBEDDED_MODULES"]
+    if len(modules) != len(source):
+        raise RuntimeError("Embedded module descriptions and sources do not match")
+    lines = ["#include <Kernel/Modules/EmbeddedModules.hpp>", "", "namespace Zos::Kernel::Modules {", "    namespace {"]
+    for module, node in zip(modules, source, strict=True):
+        image = Path(str(node)).read_bytes()
+        lines.append(f"        alignas(16) const Memory::Uint8 g_{module.Symbol}Image[]{{")
+        for offset in range(0, len(image), 16):
+            lines.append("            " + ", ".join(f"0x{value:02X}" for value in image[offset:offset + 16]) + ",")
+        lines.append("        };")
+    lines.extend(["", "        const ModuleImage g_Images[]{"])
+    for module in modules:
+        major, minor, patch = module.Version
+        lines.append(f"            {{ \"{module.Soname}\", {{ {major}, {minor}, {patch}, 0 }}, {{ g_{module.Symbol}Image, sizeof(g_{module.Symbol}Image) }} }},")
+    lines.extend(["        };", "", "        const ModuleRepository g_Repository{ g_Images, sizeof(g_Images) / sizeof(g_Images[0]) };", "    }", "",
+                  "    const ModuleRepository& EmbeddedModuleRepository() noexcept {", "        return g_Repository;", "    }", "}"])
+    destination = Path(str(target[0]))
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return 0
+
+embedded_modules = [(module, node) for module, node in native_modules if module.Embedded]
+if embedded_modules:
+    module_source = kernel_environment.Command(
+        target=f"{component_output}/Generated/Modules.cpp", source=[node for _, node in embedded_modules],
+        action=Action(EmbedModules, "Embedding native ZDL images", varlist=["EMBEDDED_MODULES"]),
+        EMBEDDED_MODULES=[module for module, _ in embedded_modules])
+    kernel_objects.append(kernel_environment.Object(target=f"{component_output}/Generated/Modules.o", source=module_source))
+
 kernel = kernel_environment.Command(target=f"{component_output}/Kernel.elf", source=kernel_objects,
                                     action="$LINK $KERNEL_LINKFLAGS --script=$KERNEL_LINKER_SCRIPT --entry=KernelEntry -o $TARGET $SOURCES",
                                     KERNEL_LINKER_SCRIPT=linker_script.abspath)

@@ -97,9 +97,9 @@ namespace Zos::Kernel::Executables {
         UserExecutableLoader() = delete;
 
         /*
-         * Loads a static ELF into an isolated, non-current process address
-         * space. Dynamic linking and loading into the current process are
-         * intentionally outside the Step 18 contract.
+         * Maps an ET_EXEC image into an isolated, non-current process. A
+         * PT_DYNAMIC table is retained for the process module manager; an
+         * external ELF interpreter is never trusted or invoked.
          */
         [[nodiscard]] static UserExecutableLoadError LoadStaticElf(
             const Memory::Uint8* image,

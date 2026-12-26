@@ -10,6 +10,7 @@
 #include <Kernel/Tests/Integration/SystemServices.hpp>
 #include <Kernel/Tests/Integration/ProcessSecurity.hpp>
 #include <Kernel/Tests/Integration/MemorySerialization.hpp>
+#include <Kernel/Tests/Integration/NativeModules.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 
 #include <Kernel/IPC/SelfTest.hpp>
@@ -35,6 +36,8 @@ namespace Zos::Kernel::Tests::Integration {
         SystemServices::Run(runtime);
 
         ProcessSecurity::Run(runtime);
-        Diagnostics::Write("[zOS/Cleanup] Era III cleanup verified.\n");
+
+        NativeModules::Run(runtime);
+        Diagnostics::Write("[zOS/Step27] Native module loader verified.\n");
     }
 }
