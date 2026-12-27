@@ -13,8 +13,7 @@ namespace Zos::Kernel::Boot {
         }
     }
 
-    void InitializeModules(Context& context, Memory::State& memory, Modules::DriverManager& drivers) noexcept {
-        const auto span = context.BootModuleStorage;
+    void InitializeModules(Context& context, Memory::State& memory, Modules::DriverRegistry& drivers, Devices::DeviceManager& devices) noexcept {        const auto span = context.BootModuleStorage;
         Require(!span.IsEmpty() && context.BootModulePackageSize != 0 && memory.KernelPageMap.IsActive(), "Invalid package lifetime.");
 
         const auto direct = Layout::DirectMapAddress(span.Base);
@@ -38,14 +37,11 @@ namespace Zos::Kernel::Boot {
             Diagnostics::Write("\n");
 
 #if ZOS_INTEGRATION_TESTS
-            Require(package.Count() == 1, "Unexpected Full boot module count.");
-            const auto image = package.Find("Hello.sys", ::Zos::Boot::BootModuleKind::Driver);
-            Require(image.Data != nullptr, "Required boot driver is missing.");
-            drivers.Initialize(memory, { image.Data, image.Size });
+            Require(package.Count() == 4, "Unexpected Full boot module count.");
 #else
             Require(package.Count() == 0, "Unexpected Core boot module count.");
-            drivers.Initialize(memory, {});
 #endif
+            drivers.Initialize(memory, devices, package);
         }
 
         const Uint64 free_pages = memory.Physical.Statistics().FreePages;
@@ -59,17 +55,17 @@ namespace Zos::Kernel::Boot {
             "Package released twice.");
 
 #if ZOS_INTEGRATION_TESTS
-        // Reuse and overwrite an original package page, then call the driver.
+        // Reuse and overwrite every original package page, then call the drivers.
         PhysicalAllocation reused{};
         PhysicalAllocationConstraints constraints{
             .MinimumAddress = span.Base,
-            .MaximumAddress = span.Base + PageSize - 1,
+            .MaximumAddress = span.Base + span.SizeBytes() - 1,
         };
-        Require(memory.Physical.AllocatePage(reused, constraints) == PhysicalAllocationError::Success &&
+        Require(memory.Physical.AllocateContiguous(span.PageCount, reused, constraints) == PhysicalAllocationError::Success &&
             reused.Base() == span.Base, "Could not reuse package backing.");
         auto* bytes = reinterpret_cast<volatile Uint8*>(direct.Value());
-        for (Uint64 i = 0; i < PageSize; i++) bytes[i] = 0;
-        Require(drivers.VerifyLoadedProbe(), "Driver depends on reclaimed package bytes.");
+        for (Uint64 i = 0; i < span.SizeBytes(); i++) bytes[i] = 0;
+        Require(drivers.VerifyLoadedProbes(devices), "Driver depends on reclaimed package bytes.");
         Require(memory.Physical.Release(reused) == PhysicalAllocationError::Success, "Package reuse probe leaked memory.");
 #endif
 

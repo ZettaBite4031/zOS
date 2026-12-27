@@ -15,7 +15,9 @@ namespace Zos::Kernel::Objects {
         Mutex,
         Timer,
         Section,
-        Port
+        Port,
+        Device,
+        Driver,
     };
 
     class HandleTable;

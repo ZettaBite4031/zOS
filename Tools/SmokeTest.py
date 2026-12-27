@@ -34,11 +34,13 @@ REQUIRED = (
     "[zOS/Step28] Native driver entry, relocation, permissions, and rollback verified.",
     "[zOS/Boot] Boot module package authenticated and loaded.",
     "[zOS/Step29] Native boot module package verified.",
+    "[zOS/Step30] PCI discovery, dependency ordering, and native device binding verified.",
     "[zOS/Kernel] Permanent kernel runtime entered.",
 )
 CORE_REQUIRED = (
     "[zOS/Boot] Boot module package authenticated and loaded.",
     "[zOS/Step29] Native boot module package verified.",
+    "[zOS/PCI] Discovery complete. Devices: ",
     "[zOS/Drivers] Core profile: no boot drivers selected.",
     "[zOS/Service] Service readiness handshake verified.",
     "[zOS/Tests] Core profile: integration suite omitted.",

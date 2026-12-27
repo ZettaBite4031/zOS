@@ -34,9 +34,14 @@ namespace {
         const auto second = package.Find("Other.sys", BootModuleKind::Driver);
         assert(second.Data != nullptr && second.Size == 5 && second.Data[4] == 8);
         assert(package.Find("Missing.sys", BootModuleKind::Driver).Data == nullptr);
+        assert(std::strcmp(package.Name(0), "Hello.sys") == 0 && std::strcmp(package.Name(1), "Other.sys") == 0);
+        assert(package.Image(0).Data == first.Data && package.Image(0).Size == first.Size);
+        assert(package.Image(1).Data == second.Data && package.Image(1).Size == second.Size);
+        assert(package.Name(2) == nullptr && package.Image(2).Data == nullptr);
         assert(!package.Initialize(bytes.data(), bytes.size()));
         package.Reset();
         assert(package.Initialize(empty.data(), empty.size()) && package.Count() == 0);
+        assert(package.Name(0) == nullptr && package.Image(0).Data == nullptr);
         package.Reset();
 
         for (size_t length = 0; length < bytes.size(); length++) {

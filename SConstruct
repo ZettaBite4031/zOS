@@ -34,10 +34,11 @@ user_environment = CreateUserEnvironment(repo_root, toolchain, configuration)
 user_runtime_objects = BuildRuntimeObjects(user_environment, output_root, repo_root)
 native_modules = BuildNativeModules(user_environment, output_root, repo_root, tests)
 native_images = BuildNativeImages(user_environment, output_root, repo_root, user_runtime_objects, native_modules, tests)
-driver_images = [BuildDriverImage(kernel_environment, output_root, repo_root)[0]] if tests == "Full" else []
+driver_names = ["Edu", "Hello", "PciTest", "Unused"] if tests == "Full" else []
+driver_images = [BuildDriverImage(kernel_environment, output_root, repo_root, name)[0] for name in driver_names]
 boot_package = kernel_environment.Command(target=f"{output_root}/BootModules.zbp", source=driver_images,
                                           action=Action(WriteBootPackage, "Packing boot modules", varlist=["BOOT_MODULE_NAMES"]),
-                                          BOOT_MODULE_NAMES=["Hello.sys"] if tests == "Full" else [])
+                                          BOOT_MODULE_NAMES=[f"{name}.sys" for name in driver_names])
 kernel_environment.Depends(boot_package, "#BuildSystem/BootPackage.py")
 loader = SConscript("Boot/UEFI/SConscript", exports={"uefi_environment": uefi_environment, "output_root": output_root,
                                                    "boot_package": boot_package})

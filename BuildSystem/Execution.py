@@ -57,6 +57,14 @@ def CreateQemuCommand(repo_root: Path, toolchain: Toolchain, config: str, arch: 
         "-no-shutdown",
     ]
 
+    if tests == "Full":
+        command.extend([
+            "-device", "edu,id=edu0",
+            "-device", "pcie-pci-bridge,id=testbridge,bus=pcie.0",
+            "-device", "edu,id=edu1,bus=testbridge",
+            "-device", "pci-testdev,id=pcitest,bus=testbridge,membar=64M",
+        ])
+
     if debug:
         if gdb_port <= 0 or gdb_port > 65535:
             raise ValueError("The GDB port must be between 1 and 65535.")

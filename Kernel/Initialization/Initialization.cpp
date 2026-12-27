@@ -7,6 +7,7 @@
 #include <Kernel/Boot/BootModules.hpp>
 #include <Kernel/Memory/Initialization.hpp>
 #include <Kernel/Platform/Initialization.hpp>
+#include <Kernel/Platform/PCI.hpp>
 #include <Kernel/Processes/Initialization.hpp>
 #include <Kernel/Runtime/Entry.hpp>
 #include <Kernel/Scheduling/Initialization.hpp>
@@ -21,7 +22,8 @@ namespace Zos::Kernel::Initialization {
 
             Memory::InitializePermanent(runtime.Memory, runtime.Boot);
             Platform::Initialize(runtime.Platform, runtime.Time, runtime.Boot, runtime.Architecture, runtime.Memory);
-            Boot::InitializeModules(runtime.Boot, runtime.Memory, runtime.Drivers);
+            Platform::PCI::Enumerate(runtime.Platform.Acpi, runtime.Memory, runtime.Devices);
+            Boot::InitializeModules(runtime.Boot, runtime.Memory, runtime.Drivers, runtime.Devices);
             Processes::Initialize(runtime.Processes, runtime.Memory);
             Scheduling::Initialize(runtime);
             Userspace::Initialize(runtime.Userspace, runtime.Architecture);

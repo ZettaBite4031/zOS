@@ -1,0 +1,119 @@
+#include <Kernel/Modules/DriverRegistry.hpp>
+
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
+#include <Kernel/Diagnostics/Diagnostics.hpp>
+
+namespace Zos::Kernel::Modules {
+    namespace {
+        using namespace Memory;
+
+        void Require(bool condition, const char* reason) noexcept {
+            if (!condition) Diagnostics::Fatal("Drivers", reason);
+        }
+    }
+
+    void DriverRegistry::Initialize(State& memory, Devices::DeviceManager& devices, const ::Zos::Boot::BootPackage& package) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        Require(!m_Initialized && memory.KernelPageMap.IsActive() && package.Count() <= MaximumDrivers, "Invalid driver registery state");
+
+        const ABI::DriverDescriptor* descriptors[MaximumDrivers]{};
+        Executables::ExecutableImageView images[MaximumDrivers]{};
+        bool selected[MaximumDrivers]{};
+        Uint32 bindings[Devices::DeviceManager::MaximumDevices]{};
+        for (Uint32 i = 0; i < package.Count(); i++) {
+            const auto image = package.Image(i);
+            images[i] = { image.Data, image.Size };
+            descriptors[i] = DriverImage::InspectDescriptor(images[i]);
+            Require(descriptors[i] != nullptr && EqualDriverName(descriptors[i]->Name, package.Name(i)),
+                "Invalid boot driver descriptor or package name.");
+        }
+
+        for (Uint32 i = 0; i < devices.Count(); i++) {
+            bindings[i] = SelectDriver(descriptors, package.Count(), devices.At(i).Information());
+            Require(bindings[i] != AmbiguousDriver, "Ambiguous driver match.");
+            if (bindings[i] != NoDriver) selected[bindings[i]] = true;
+        }
+
+        DriverPlan plan{};
+        Require(PlanDrivers(descriptors, package.Count(), selected, plan), "Invalid driver dependency graph.");
+        Uint32 loaded[MaximumDrivers]{};
+        for (Uint32 i = 0; i < plan.Count; i++) {
+            const Uint32 index = plan.Order[i];
+            auto& driver = m_Drivers[m_Count];
+            driver.Image.Initialize(memory, images[index]);
+            Require(driver.Initialize(*descriptors[index]), "Driver object initialization failed.");
+            loaded[index] = m_Count++;
+            Diagnostics::Write("[zOS/Drivers] Loaded ");
+            Diagnostics::Write(driver.Descriptor.Name);
+            Diagnostics::Write("\n");
+        }
+
+        Uint32 bound{};
+        for (Uint32 i = 0; i < devices.Count(); i++) {
+            if (bindings[i] == NoDriver) continue;
+            auto& driver = m_Drivers[loaded[bindings[i]]];
+            auto& device = devices.At(i);
+            unsigned long long context{};
+            Require(driver.Image.AddDevice(device.Information(), context) &&
+                driver.Image.ProbeDevice(device.Information(), context) &&
+                device.Bind(driver.Id(), context), "Device initialization rejected.");
+            bound++;
+            Diagnostics::Write("[zOS/Devices] Bound device ");
+            Diagnostics::WriteDecimal(device.Id());
+            Diagnostics::Write(" to ");
+            Diagnostics::Write(driver.Descriptor.Name);
+            Diagnostics::Write("\n");
+        }
+
+        m_Initialized = true;
+        Require(VerifyLoadedProbes(devices), "Driver registery verification failed.");
+#if ZOS_INTEGRATION_TESTS
+        Uint32 edu{}, pci_test{};
+        Objects::ObjectId edu_driver{};
+        unsigned long long edu_context{};
+        bool bridged{};
+        for (Uint32 i = 0; i < devices.Count(); i++) {
+            const auto& device = devices.At(i);
+            const auto& info = device.Information();
+            if (info.VendorId == 0x1234 && info.DeviceId == 0x11E8) {
+                Require(device.Driver() != 0 && (edu == 0 || (edu_driver == device.Driver() && edu_context != device.DriverContext())), "EDU instance binding invalid");
+                edu_driver = device.Driver();
+                edu_context = device.DriverContext();
+                bridged |= device.Parent() != 0 && info.Bus != 0;
+                edu++;
+            }
+            if (info.VendorId == 0x1B36 && info.DeviceId == 0x0005) {
+                Require(device.Driver() != 0, "PCI test driver is missing.");
+                pci_test++;
+            }
+        }
+        Require(m_Count == 3 && edu == 2 && pci_test == 1 && bound == 3 && bridged &&
+            devices.Count() > bound && EqualDriverName(m_Drivers[0].Descriptor.Name, "Hello.sys"),
+            "Unexpected Full driver topology.");
+        Diagnostics::Write("[zOS/Step30] PCI discovery, dependency ordering, and native device binding verified.\n");
+#else
+        Require(m_Count == 0 && bound == 0 && devices.Count() != 0, "Unexpected Core driver topology");
+        Diagnostics::Write("[zOS/Drivers] Core profile: no boot drivers selected.\n");
+#endif
+    }
+
+    bool DriverRegistry::VerifyLoadedProbes(const Devices::DeviceManager& devices) const noexcept {
+        if (!m_Initialized) return false;
+        for (Uint32 i = 0; i < m_Count; i++) 
+            if (!m_Drivers[i].IsObjectInitialized() || !m_Drivers[i].Image.VerifyLoadedProbe()) return false;
+
+        for (Uint32 i = 0; i < devices.Count(); i++) {
+            const auto& device = devices.At(i);
+            if (device.Driver() == 0) continue;
+            bool verified{};
+            for (Uint32 j = 0; j < m_Count; j++) {
+                const auto& driver = m_Drivers[j];
+                if (driver.Id() != device.Driver()) continue;
+                verified = driver.Image.ProbeDevice(device.Information(), device.DriverContext());
+                break;
+            }
+            if (!verified) return false;
+        }
+        return true;
+    }
+}

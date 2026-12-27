@@ -2,7 +2,7 @@
 
 #include <Kernel/Boot/Context.hpp>
 #include <Kernel/Memory/State.hpp>
-#include <Kernel/Modules/DriverManager.hpp>
+#include <Kernel/Modules/DriverRegistry.hpp>
 #include <Kernel/Architecture/AMD64/State.hpp>
 #include <Kernel/Platform/State.hpp>
 #include <Kernel/Time/State.hpp>
@@ -22,7 +22,8 @@ namespace Zos::Kernel {
     struct KernelRuntime final {
         Boot::Context Boot{};
         Memory::State Memory{};
-        Modules::DriverManager Drivers{};
+        Devices::DeviceManager Devices{};
+        Modules::DriverRegistry Drivers{};
         Architecture::AMD64::State Architecture{};
         Platform::State Platform{};
         Time::State Time{};

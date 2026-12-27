@@ -73,6 +73,17 @@ namespace Zos::Boot {
             return {};
         }
 
+        [[nodiscard]] const char* Name(Uint32 index) const noexcept {
+            if (m_Data == nullptr || index >= m_Count) return nullptr;
+            return reinterpret_cast<const char*>(Entry(m_Data, index));
+        }
+
+        [[nodiscard]] BootModuleImage Image(Uint32 index) const noexcept {
+            if (m_Data == nullptr || index >= m_Count) return {};
+            const auto* entry = Entry(m_Data, index);
+            return { m_Data + Read64(entry + 40), Read64(entry + 48) };
+        }
+
         [[nodiscard]] Uint32 Count() const noexcept { return m_Count; }
         void Reset() noexcept { m_Data = nullptr; m_Count = 0; }
 

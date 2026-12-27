@@ -2,8 +2,8 @@
 
 #include <Kernel/Boot/Context.hpp>
 #include <Kernel/Memory/State.hpp>
-#include <Kernel/Modules/DriverManager.hpp>
+#include <Kernel/Modules/DriverRegistry.hpp>
 
 namespace Zos::Kernel::Boot {
-    void InitializeModules(Context& context, Memory::State& memory, Modules::DriverManager& drivers) noexcept;
+    void InitializeModules(Context& context, Memory::State& memory, Modules::DriverRegistry& drivers, Devices::DeviceManager& devices) noexcept;
 }

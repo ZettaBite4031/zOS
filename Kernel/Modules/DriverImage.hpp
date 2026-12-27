@@ -5,16 +5,21 @@
 #include <Kernel/Memory/State.hpp>
 
 namespace Zos::Kernel::Modules {
-    class DriverManager final {
+    class DriverImage final {
     public:
-        constexpr DriverManager() noexcept = default;
+        constexpr DriverImage() noexcept = default;
 
-        DriverManager(const DriverManager&) = delete;
-        DriverManager& operator=(const DriverManager&) = delete;
+        DriverImage(const DriverImage&) = delete;
+        DriverImage& operator=(const DriverImage&) = delete;
+
+        [[nodiscard]] static const ABI::DriverDescriptor* InspectDescriptor(Executables::ExecutableImageView image) noexcept;
 
         void Initialize(Memory::State& memory, Executables::ExecutableImageView image) noexcept;
 
         [[nodiscard]] bool VerifyLoadedProbe() const noexcept;
+
+        [[nodiscard]] bool AddDevice(const ABI::PciDeviceInformation& information, unsigned long long& context) const noexcept;
+        [[nodiscard]] bool ProbeDevice(const ABI::PciDeviceInformation& information, unsigned long long context) const noexcept;
 
         [[nodiscard]] bool IsLoaded() const noexcept { return m_Interface.Probe != nullptr; }
 

@@ -1,4 +1,4 @@
-#include <Kernel/Modules/DriverManager.hpp>
+#include <Kernel/Modules/DriverImage.hpp>
 
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
@@ -23,6 +23,7 @@ namespace Zos::Kernel::Modules {
             Uint64 PageCount{};
             const ELF::Rela* Relocations{};
             Uint64 RelocationCount{};
+            const ABI::DriverDescriptor* Descriptor{};
         };
 
         [[nodiscard]] const ELF::ProgramHeader* FindSegment(const DriverLayout& layout, Uint64 address, Uint64 size, Uint32 flags, bool file_backed = false) noexcept {
@@ -40,23 +41,49 @@ namespace Zos::Kernel::Modules {
             return layout.Image.Data + segment->Offset + (address - segment->VirtualAddress);
         }
 
-        [[nodiscard]] bool ValidateDescriptor(const DriverLayout& layout, const ELF::ProgramHeader& program) noexcept {
+        [[nodiscard]] bool ValidateDescriptor(DriverLayout& layout, const ELF::ProgramHeader& program) noexcept {
             if (program.Flags != ELF::Read || program.FileSize != sizeof(ABI::DriverDescriptor) || program.MemorySize != program.FileSize) return false;
             const auto* bytes = FileAddress(layout, program.VirtualAddress, program.FileSize, ELF::Read);
             if (bytes == nullptr || bytes != layout.Image.Data + program.Offset || reinterpret_cast<Uint64>(bytes) % alignof(ABI::DriverDescriptor) != 0) return false;
             const auto& descriptor = *reinterpret_cast<const ABI::DriverDescriptor*>(bytes);
-            if (descriptor.Magic != ABI::DriverMagic || descriptor.Size != sizeof(descriptor) || descriptor.AbiVersion != ABI::DriverAbiVersion || descriptor.Reserved[0] != 0 || descriptor.Reserved[1] != 0) return false;
-            constexpr char expected[]{ "Hello.sys" };
-            for (Uint64 i = 0; i < sizeof(descriptor.Name); i++) {
-                if (descriptor.Name[i] != (i < sizeof(expected) ? expected[i] : '\0')) return false;
+            if (descriptor.Magic != ABI::DriverMagic || descriptor.Size != sizeof(descriptor) ||
+                descriptor.AbiVersion != ABI::DriverAbiVersion) return false;
+            for (const auto byte : descriptor.Reserved) if (byte != 0) return false;
+
+            const auto valid_name = [](const char* name, bool optional) noexcept {
+                bool terminated{};
+                for (Uint64 i = 0; i < 32; i++) {
+                    const char value = name[i];
+                    if (value == 0) { terminated = true; continue; }
+                    if (terminated || !((value >= 'A' && value <= 'Z') || (value >= 'a' && value <= 'z') ||
+                        (value >= '0' && value <= '9') || value == '_' || value == '-' || value == '.')) return false;
+                }
+                return terminated && (optional || name[0] != 0) && name[0] != '.';
+            };
+            if (!valid_name(descriptor.Name, false) || !valid_name(descriptor.Dependency, true)) return false;
+            switch (descriptor.Match) {
+            case ABI::DriverMatch::None:
+                if (descriptor.VendorId != 0 || descriptor.DeviceId != 0 || descriptor.Class != 0 ||
+                    descriptor.Subclass != 0 || descriptor.ProgrammingInterface != 0) return false;
+                break;
+            case ABI::DriverMatch::PciId:
+                if (descriptor.VendorId == 0 || descriptor.VendorId == 0xFFFF || descriptor.Class != 0 ||
+                    descriptor.Subclass != 0 || descriptor.ProgrammingInterface != 0) return false;
+                break;
+            case ABI::DriverMatch::PciClass:
+                if (descriptor.VendorId != 0 || descriptor.DeviceId != 0) return false;
+                break;
+            default: return false;
             }
+            layout.Descriptor = &descriptor;
             return true;
         }
 
         [[nodiscard]] bool ValidateDynamic(DriverLayout& layout, const ELF::ProgramHeader& program) noexcept {
             if (program.Flags != (ELF::Read | ELF::Write) || program.MemorySize != program.FileSize || program.FileSize == 0 || program.FileSize % sizeof(ELF::DynamicEntry) != 0 || program.FileSize > PageSize) return false;
             const auto* bytes = FileAddress(layout, program.VirtualAddress, program.FileSize, ELF::Read | ELF::Write);
-            if (bytes == nullptr || bytes != layout.Image.Data + program.Offset) return false;
+            if (bytes == nullptr || bytes != layout.Image.Data + program.Offset ||
+                reinterpret_cast<Uint64>(bytes) % alignof(ELF::DynamicEntry) != 0) return false;
 
             const auto* entries = reinterpret_cast<const ELF::DynamicEntry*>(bytes);
             Uint64 rela{}, size{}, entry_size{};
@@ -107,7 +134,7 @@ namespace Zos::Kernel::Modules {
             if (!terminated || !has_rela || !has_size || !has_entry_size || entry_size != sizeof(ELF::Rela) ||
                 size == 0 || size % entry_size != 0 || size / entry_size > MaximumRelocations) return false;
             layout.Relocations = reinterpret_cast<const ELF::Rela*>(FileAddress(layout, rela, size, ELF::Read));
-            if (layout.Relocations == nullptr) return false;
+            if (layout.Relocations == nullptr || reinterpret_cast<Uint64>(layout.Relocations) % alignof(ELF::Rela) != 0) return false;            
             layout.RelocationCount = size / entry_size;
 
             for (Uint64 i = 0; i < layout.RelocationCount; i++) {
@@ -129,7 +156,8 @@ namespace Zos::Kernel::Modules {
         }
 
         [[nodiscard]] bool Inspect(ExecutableImageView image, DriverLayout& layout) noexcept {
-            if (!image.IsValid() || image.Size < sizeof(ELF::Header) || image.Size > 4 * MaximumImageBytes) return false;
+            if (!image.IsValid() || image.Size < sizeof(ELF::Header) || image.Size > 4 * MaximumImageBytes ||
+                reinterpret_cast<Uint64>(image.Data) % alignof(ELF::Header) != 0) return false;            
             const auto& header = *reinterpret_cast<const ELF::Header*>(image.Data);
             const auto* id = header.Identification;
             if (id[0] != ELF::Magic0 || id[1] != ELF::Magic1 || id[2] != ELF::Magic2 || id[3] != ELF::Magic3 ||
@@ -137,7 +165,8 @@ namespace Zos::Kernel::Modules {
                 header.Type != ELF::FileType::Dynamic || header.MachineValue != ELF::Machine::AMD64 ||
                 header.Version != ELF::CurrentVersion || header.HeaderSize != sizeof(ELF::Header) ||
                 header.ProgramHeaderEntrySize != sizeof(ELF::ProgramHeader) || header.ProgramHeaderCount == 0 ||
-                header.ProgramHeaderCount > 16 || !RangeInside(header.ProgramHeaderOffset, header.ProgramHeaderCount * sizeof(ELF::ProgramHeader), image.Size)) return false;
+                header.ProgramHeaderCount > 16 || header.ProgramHeaderOffset % alignof(ELF::ProgramHeader) != 0 ||
+                !RangeInside(header.ProgramHeaderOffset, header.ProgramHeaderCount * sizeof(ELF::ProgramHeader), image.Size)) return false;
 
             layout.Image = image;
             layout.Programs = reinterpret_cast<const ELF::ProgramHeader*>(image.Data + header.ProgramHeaderOffset);
@@ -177,13 +206,13 @@ namespace Zos::Kernel::Modules {
                 ValidateDescriptor(layout, *descriptor) && ValidateDynamic(layout, *dynamic);
         }
 
-#if ZOS_INTEGRATION_TESTS
         bool Log(const char* msg) noexcept {
             if (msg == nullptr) return false;
             Diagnostics::Write(msg);
             return true;
         }
-
+        
+#if ZOS_INTEGRATION_TESTS
         bool RejectLog(const char*) noexcept { return false; }
 #endif
 
@@ -192,7 +221,7 @@ namespace Zos::Kernel::Modules {
         }
     }
 
-    void DriverManager::Rollback(Memory::State& memory) noexcept {
+    void DriverImage::Rollback(Memory::State& memory) noexcept {
         const Uint64 pages = m_Reservation.PageCount();
         for (Uint64 i = 0; i < pages; i++) {
             if (!m_Mapped[i]) continue;
@@ -216,7 +245,7 @@ namespace Zos::Kernel::Modules {
         m_Context = {};
     }
 
-    DriverManager::LoadResult DriverManager::Load(Memory::State& memory, ExecutableImageView image, ABI::DriverLog log) noexcept {
+    DriverImage::LoadResult DriverImage::Load(Memory::State& memory, ExecutableImageView image, ABI::DriverLog log) noexcept {
         Require(!IsLoaded() && !m_Reservation.IsValid() && !m_Backing.IsValid() && memory.KernelPageMap.IsActive(), "Invalid driver load state.");
         DriverLayout layout{};
         if (!Inspect(image, layout)) return LoadResult::InvalidImage;
@@ -287,19 +316,39 @@ namespace Zos::Kernel::Modules {
         ABI::DriverInterface interface{};
         const auto entry = reinterpret_cast<ABI::DriverEntry>(base + layout.Entry);
         if (entry(&m_Context, &interface) != ABI::DriverStatus::Success) return fail(LoadResult::EntryRejected);
-        const Uint64 probe = reinterpret_cast<Uint64>(interface.Probe);
+        const auto executable = [&](Uint64 address) noexcept {
+            return address >= base && FindSegment(layout, address - base, 1, ELF::Read | ELF::Execute, true) != nullptr;
+        };
+        const bool binds = layout.Descriptor->Match != ABI::DriverMatch::None;
         if (interface.Size != sizeof(interface) || interface.AbiVersion != ABI::DriverAbiVersion ||
-            probe < base || FindSegment(layout, probe - base, 1, ELF::Read | ELF::Execute, true) == nullptr)
+            !executable(reinterpret_cast<Uint64>(interface.Probe)) ||
+            (binds && (!executable(reinterpret_cast<Uint64>(interface.AddDevice)) ||
+                !executable(reinterpret_cast<Uint64>(interface.ProbeDevice)))) ||
+            (!binds && (interface.AddDevice != nullptr || interface.ProbeDevice != nullptr)))
             return fail(LoadResult::InvalidInterface);
         m_Interface = interface;
         return LoadResult::Success;
     }
 
-    bool DriverManager::VerifyLoadedProbe() const noexcept {
+    const ABI::DriverDescriptor* DriverImage::InspectDescriptor(Executables::ExecutableImageView image) noexcept {
+        DriverLayout layout{};
+        return Inspect(image, layout) ? layout.Descriptor : nullptr;
+    }
+
+    bool DriverImage::AddDevice(const ABI::PciDeviceInformation& information, unsigned long long& context) const noexcept {
+        return IsLoaded() && m_Interface.AddDevice != nullptr &&
+            m_Interface.AddDevice(&information, &context) == ABI::DriverStatus::Success;
+    }
+
+    bool DriverImage::ProbeDevice(const ABI::PciDeviceInformation& information, unsigned long long context) const noexcept {
+        return IsLoaded() && m_Interface.ProbeDevice != nullptr && m_Interface.ProbeDevice(&information, context);
+    }
+
+    bool DriverImage::VerifyLoadedProbe() const noexcept {
         return IsLoaded() && m_Interface.Probe() == ABI::DriverProbeValue;
     }
 
-    void DriverManager::Initialize(Memory::State& memory, ExecutableImageView image) noexcept {
+    void DriverImage::Initialize(Memory::State& memory, ExecutableImageView image) noexcept {
         Architecture::AMD64::ScopedInterruptDisable guard{};
         Require(memory.KernelPageMap.IsActive() && !IsLoaded(), "Invalid driver initialization state.");
 #if ZOS_INTEGRATION_TESTS
@@ -358,12 +407,11 @@ namespace Zos::Kernel::Modules {
             memory.KernelPageMap.Statistics().MappedPages == mapped &&
             memory.KernelPageMap.Statistics().TablePages == tables &&
             memory.Physical.Statistics().AllocatedPages == allocated, "Rejected driver leaked resources.");
+#endif
         Require(Load(memory, image, &Log) == LoadResult::Success, "Boot driver load failed.");
         Require(m_Interface.Probe() == ABI::DriverProbeValue, "Relocated driver callback failed.");
+#if ZOS_INTEGRATION_TESTS
         Diagnostics::Write("[zOS/Step28] Native driver entry, relocation, permissions, and rollback verified.\n");
-#else
-        Require(!image.IsValid(), "Unexpected Core boot driver.");
-        Diagnostics::Write("[zOS/Drivers] Core profile: no boot drivers selected.\n");
 #endif
     }
 }
