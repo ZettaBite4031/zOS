@@ -15,10 +15,27 @@ namespace {
     
     unsigned long long Probe() noexcept { return DriverProbeValue; }
 
-    DriverStatus AddDevice(const PciDeviceInformation* device, unsigned long long* context) noexcept {
-        if (device == nullptr || context == nullptr || device->ObjectId == 0 ||
+    DriverStatus AddDevice(const PciDeviceInformation* device, const DeviceResources* resources, unsigned long long* context) noexcept {
+        if (device == nullptr || resources == nullptr || context == nullptr || device->ObjectId == 0 ||
             device->VendorId != 0x1234 || device->DeviceId != 0x11E8 || device->HeaderType != 0 ||
             (device->Bars[0] & 1) != 0) return DriverStatus::Rejected;
+
+        ResourceInformation bar{};
+        void* access = resources->Context;
+        if (!resources->Query(access, 0, &bar) || bar.Type != ResourceType::Memory32 ||
+            bar.Length != 1024 * 1024 || !resources->Acquire(access, 0)) return DriverStatus::Rejected;
+
+        unsigned int identification{}, result{};
+        const unsigned int pattern = 0x12345678 ^ static_cast<unsigned int>(device->ObjectId);
+        const bool verified = !resources->Acquire(access, 0) &&
+            resources->Read(access, 0, 4, &identification) && (identification & 0xFFFF) == 0x00ED &&
+            resources->Write(access, 4, 4, pattern) && resources->Read(access, 4, 4, &result) && result == ~pattern &&
+            !resources->Read(access, bar.Length, 4, &result) &&
+            !resources->Write(access, 1, 4, pattern);
+        const bool released = resources->Release(access);
+        if (!verified || !released || resources->Read(access, 0, 4, &result) || resources->Release(access))
+            return DriverStatus::Rejected;
+            
         for (auto id : g_Devices)
             if (id == device->ObjectId) return DriverStatus::Rejected;
         for (unsigned int i = 0; i < sizeof(g_Devices) / sizeof(g_Devices[0]); i++) {

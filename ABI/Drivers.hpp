@@ -3,7 +3,7 @@
 namespace Zos::ABI {
     inline constexpr unsigned long long DriverMagic{ 0x5A4F535359533031ULL };
     inline constexpr unsigned int DriverDescriptorProgramType{ 0x6F5A4F53 };
-    inline constexpr unsigned int DriverAbiVersion{ 2 };
+    inline constexpr unsigned int DriverAbiVersion{ 3 };
     inline constexpr unsigned long long DriverProbeValue{ 0x5A4F53535953ULL };
 
     enum class DriverMatch : unsigned int {
@@ -49,9 +49,33 @@ namespace Zos::ABI {
         unsigned int Bars[6]{};
     };
 
+    enum class ResourceType : unsigned int {
+        None,
+        Memory32,
+        Memory64,
+        Port,
+    };
+
+    struct ResourceInformation final {
+        unsigned long long Base{};
+        unsigned long long Length{};
+        ResourceType Type{};
+        unsigned int Prefetchable{};
+    };
+
+    // Borrowed for the synchronous AddDevice call only.
+    struct DeviceResources final {
+        void* Context{};
+        bool (*Query)(void*, unsigned int, ResourceInformation*) noexcept{};
+        bool (*Acquire)(void*, unsigned int) noexcept{};
+        bool (*Read)(void*, unsigned long long, unsigned int, unsigned int*) noexcept{};
+        bool (*Write)(void*, unsigned long long, unsigned int, unsigned int) noexcept{};
+        bool (*Release)(void*) noexcept{};
+    };
+
     using DriverLog = bool(*)(const char*) noexcept;
     using DriverProbe = unsigned long long (*)() noexcept;
-    using DriverAddDevice = DriverStatus (*)(const PciDeviceInformation*, unsigned long long*) noexcept;
+    using DriverAddDevice = DriverStatus (*)(const PciDeviceInformation*, const DeviceResources*, unsigned long long*) noexcept;
     using DriverProbeDevice = bool (*)(const PciDeviceInformation*, unsigned long long) noexcept;
 
     struct DriverContext final {
@@ -72,6 +96,8 @@ namespace Zos::ABI {
 
     static_assert(sizeof(DriverDescriptor) == 96);
     static_assert(sizeof(PciDeviceInformation) == 48);
+    static_assert(sizeof(ResourceInformation) == 24);
+    static_assert(sizeof(DeviceResources) == 48);
     static_assert(sizeof(DriverContext) == 16);
     static_assert(sizeof(DriverInterface) == 32);
 }

@@ -335,9 +335,9 @@ namespace Zos::Kernel::Modules {
         return Inspect(image, layout) ? layout.Descriptor : nullptr;
     }
 
-    bool DriverImage::AddDevice(const ABI::PciDeviceInformation& information, unsigned long long& context) const noexcept {
+    bool DriverImage::AddDevice(const ABI::PciDeviceInformation& information, const ABI::DeviceResources& resources, unsigned long long& context) const noexcept {
         return IsLoaded() && m_Interface.AddDevice != nullptr &&
-            m_Interface.AddDevice(&information, &context) == ABI::DriverStatus::Success;
+            m_Interface.AddDevice(&information, &resources, &context) == ABI::DriverStatus::Success;
     }
 
     bool DriverImage::ProbeDevice(const ABI::PciDeviceInformation& information, unsigned long long context) const noexcept {

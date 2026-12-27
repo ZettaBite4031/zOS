@@ -78,7 +78,13 @@ namespace Zos::Kernel::Platform::PCI {
 
                         const Uint32 bars = information.HeaderType == 0 ? 6 : information.HeaderType == 1 ? 2 : 0;
                         for (Uint32 i = 0; i < bars; i++) information.Bars[i] = registers[4 + i];
-                        const auto* device = devices.Add(information, bus.Parent);
+                        
+                        const PhysicalSpan ecam{
+                            PhysicalAddress(allocation.Base + static_cast<Uint64>(allocation.FirstBus) * BusBytes),
+                            (static_cast<Uint64>(allocation.LastBus) - allocation.FirstBus + 1) * (BusBytes / PageSize),
+                        };
+
+                        const auto* device = devices.Add(information, bus.Parent, physical + (slot << 15) + (function << 12), ecam);
                         Require(device != nullptr, "Device inventory exhausted.");
 
                         Diagnostics::Write("[zOS/PCI] ");

@@ -18,7 +18,7 @@ namespace Zos::Kernel::Modules {
 
         [[nodiscard]] bool VerifyLoadedProbe() const noexcept;
 
-        [[nodiscard]] bool AddDevice(const ABI::PciDeviceInformation& information, unsigned long long& context) const noexcept;
+        [[nodiscard]] bool AddDevice(const ABI::PciDeviceInformation& information, const ABI::DeviceResources& resources, unsigned long long& context) const noexcept;
         [[nodiscard]] bool ProbeDevice(const ABI::PciDeviceInformation& information, unsigned long long context) const noexcept;
 
         [[nodiscard]] bool IsLoaded() const noexcept { return m_Interface.Probe != nullptr; }

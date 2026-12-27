@@ -2,6 +2,7 @@
 
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
+#include <Kernel/Devices/Resources.hpp>
 
 namespace Zos::Kernel::Modules {
     namespace {
@@ -48,14 +49,26 @@ namespace Zos::Kernel::Modules {
             Diagnostics::Write("\n");
         }
 
+        const auto reserved = memory.MmioAddresses.Statistics().ReservedPages;
+        const auto mapped = memory.KernelPageMap.Statistics().MappedPages;
+        for (Uint32 i = 0; i < devices.Count(); i++) {
+            if (bindings[i] == NoDriver) continue;
+            Require(Platform::PCI::DiscoverResources(memory, devices.At(i)), "PCI resource discovery failed");
+        }
+        Require(Platform::PCI::ValidateResources(memory, devices), "Invalid or overlapping PCI resources");
+
         Uint32 bound{};
         for (Uint32 i = 0; i < devices.Count(); i++) {
             if (bindings[i] == NoDriver) continue;
             auto& driver = m_Drivers[loaded[bindings[i]]];
             auto& device = devices.At(i);
             unsigned long long context{};
-            Require(driver.Image.AddDevice(device.Information(), context) &&
-                driver.Image.ProbeDevice(device.Information(), context) &&
+                        Devices::ResourceSession resources{};
+            Require(resources.Initialize(memory, device), "Device resource session failed");
+            const auto access = resources.Interface();
+            const bool added = driver.Image.AddDevice(device.Information(), access, context);
+            Require(resources.Close(), "Device resource session close failed");
+            Require(added && driver.Image.ProbeDevice(device.Information(), context) &&
                 device.Bind(driver.Id(), context), "Device initialization rejected.");
             bound++;
             Diagnostics::Write("[zOS/Devices] Bound device ");
@@ -64,6 +77,9 @@ namespace Zos::Kernel::Modules {
             Diagnostics::Write(driver.Descriptor.Name);
             Diagnostics::Write("\n");
         }
+
+        Require(memory.MmioAddresses.Statistics().ReservedPages == reserved &&
+            memory.KernelPageMap.Statistics().MappedPages == mapped, "Device resource mappings leaked");
 
         m_Initialized = true;
         Require(VerifyLoadedProbes(devices), "Driver registery verification failed.");
@@ -91,6 +107,7 @@ namespace Zos::Kernel::Modules {
             devices.Count() > bound && EqualDriverName(m_Drivers[0].Descriptor.Name, "Hello.sys"),
             "Unexpected Full driver topology.");
         Diagnostics::Write("[zOS/Step30] PCI discovery, dependency ordering, and native device binding verified.\n");
+        Diagnostics::Write("[zOS/Step31A] PCI resources, device MMIO, and resource release verified.\n");
 #else
         Require(m_Count == 0 && bound == 0 && devices.Count() != 0, "Unexpected Core driver topology");
         Diagnostics::Write("[zOS/Drivers] Core profile: no boot drivers selected.\n");

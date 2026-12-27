@@ -41,6 +41,7 @@ def main() -> int:
         run(sys.executable, ROOT / "Tools/TestSecurityPolicy.py", "--sanitize", *compiler)
         run(sys.executable, ROOT / "Tools/TestBootPackage.py", *compiler)
         run(sys.executable, ROOT / "Tools/TestDriverSelection.py", *compiler)        
+        run(sys.executable, ROOT / "Tools/TestPciResources.py", *compiler)       
         if args.host_only:
             return 0
         if args.skip_environment_check:
