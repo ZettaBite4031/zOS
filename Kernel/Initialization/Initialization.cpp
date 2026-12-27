@@ -4,6 +4,7 @@
 
 #include <Kernel/Architecture/AMD64/Initialization.hpp>
 #include <Kernel/Boot/Initialization.hpp>
+#include <Kernel/Boot/BootModules.hpp>
 #include <Kernel/Memory/Initialization.hpp>
 #include <Kernel/Platform/Initialization.hpp>
 #include <Kernel/Processes/Initialization.hpp>
@@ -20,7 +21,7 @@ namespace Zos::Kernel::Initialization {
 
             Memory::InitializePermanent(runtime.Memory, runtime.Boot);
             Platform::Initialize(runtime.Platform, runtime.Time, runtime.Boot, runtime.Architecture, runtime.Memory);
-            runtime.Drivers.Initialize(runtime.Memory);
+            Boot::InitializeModules(runtime.Boot, runtime.Memory, runtime.Drivers);
             Processes::Initialize(runtime.Processes, runtime.Memory);
             Scheduling::Initialize(runtime);
             Userspace::Initialize(runtime.Userspace, runtime.Architecture);

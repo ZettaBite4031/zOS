@@ -8,6 +8,8 @@ namespace Zos::Kernel::Boot {
         Memory::PhysicalSpan BootstrapStack{};
         Memory::PhysicalSpan EnvironmentStorage{};
         Memory::PhysicalSpan MemoryMapStorage{};
+        Memory::PhysicalSpan BootModuleStorage{};
+        Memory::Uint64 BootModulePackageSize{};
         Memory::PhysicalAddress AcpiRsdp{};
         bool Initialized{};
     };

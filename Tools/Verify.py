@@ -39,6 +39,7 @@ def main() -> int:
         run(sys.executable, ROOT / "Tools/Tests/Tooling.py")
         compiler = ["--cxx", args.cxx] if args.cxx else []
         run(sys.executable, ROOT / "Tools/TestSecurityPolicy.py", "--sanitize", *compiler)
+        run(sys.executable, ROOT / "Tools/TestBootPackage.py", *compiler)
         if args.host_only:
             return 0
         if args.skip_environment_check:

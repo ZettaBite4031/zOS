@@ -2,6 +2,7 @@
 
 #include <Boot/UEFI/UEFI.hpp>
 #include <Boot/UEFI/ELF.hpp>
+#include <Boot/UEFI/BootPackageReader.hpp>
 
 extern "C" [[noreturn]] void TransferControl(
     Zos::Boot::UEFI::PhysicalAddress entryPoint,
@@ -170,6 +171,10 @@ namespace {
 
             status = LoadKernelSegments();
             if (UEFI::IsError(status)) return status;
+
+            status = UEFI::ReadBootPackage(*m_BootServices, *m_RootDirectory, m_BootModuleStorage, m_BootModulePackageSize);
+            if (UEFI::IsError(status)) return ReportFailure("read and verify boot module package", status);
+            m_Output.WriteLine("[zOS/Boot] Boot module package authenticated and loaded.");
 
             status = PrepareHandoff();
             if (UEFI::IsError(status)) return status;
@@ -871,6 +876,8 @@ namespace {
             m_BootEnvironment->MemoryMapStorage.Base = m_MemoryMapBase;
             m_BootEnvironment->MemoryMapStorage.Size = m_MemoryMapCapacity;
             m_BootEnvironment->AcpiRsdp = m_AcpiRsdp;
+            m_BootEnvironment->BootModuleStorage = m_BootModuleStorage;
+            m_BootEnvironment->BootModulePackageSize = m_BootModulePackageSize;
         }
 
         UEFI::Status PrepareHandoff() noexcept {
@@ -1009,6 +1016,11 @@ namespace {
         }
 
         void ReleaseResources() noexcept {
+            if (m_BootServicesExited) return;
+            
+            if (m_BootModuleStorage.Size != 0 && m_BootServices != nullptr && m_BootServices->FreePages != nullptr)
+                m_BootServices->FreePages(m_BootModuleStorage.Base, m_BootModuleStorage.Size / PageSize);
+
             if (m_KernelPagesAllocated &&
                 m_BootServices != nullptr &&
                 m_BootServices->FreePages != nullptr) {
@@ -1086,6 +1098,9 @@ namespace {
         UEFI::PhysicalAddress m_KernelStackTop{};
         UEFI::Uint64 m_KernelStackSize{};
         UEFI::UintN m_KernelStackPageCount{};
+
+        PhysicalRange m_BootModuleStorage{};
+        Uint64 m_BootModulePackageSize{};
 
         UEFI::PhysicalAddress m_BootEnvironmentBase{};
         UEFI::UintN m_BootEnvironmentPageCount{};

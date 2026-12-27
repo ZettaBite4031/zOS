@@ -144,6 +144,7 @@ namespace Zos::Kernel::Memory {
         [[nodiscard]] PhysicalMemoryMetadataAccessError PromoteMetadataAccess(VirtualAddress metadata_base) noexcept;
 
         [[nodiscard]] BootstrapResourceReleaseError ReleaseBootstrapResources(BootstrapResourceReleaseResult& result) noexcept;
+        [[nodiscard]] BootstrapResourceReleaseError ReleaseBootModuleStorage(BootstrapResourceReleaseResult& result) noexcept;
         [[nodiscard]] bool AreBootstrapResourcesReleased() const noexcept { return m_BootstrapResourcesReleased; }
 
         [[nodiscard]] PhysicalAllocationError AllocatePage(PhysicalAllocation& output, PhysicalAllocationConstraints constraints = PhysicalAllocationConstraints::General()) noexcept;
@@ -260,7 +261,7 @@ namespace Zos::Kernel::Memory {
         PhysicalSpan m_BootstrapStackSpan{};
         PhysicalSpan m_EnvironmentStorageSpan{};
         PhysicalSpan m_MemoryMapStorageSpan{};
-
+        PhysicalSpan m_BootModuleStorageSpan{};
         PhysicalMemoryStatistics m_Statistics{};
 
         bool m_Initialized{};

@@ -1,5 +1,6 @@
 #include <Kernel/Boot/Initialization.hpp>
 
+#include <Boot/BootPackage.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 
 namespace Zos::Kernel::Boot {
@@ -42,6 +43,13 @@ namespace Zos::Kernel::Boot {
                 !IsPageRange(environment.EnvironmentStorage) || !IsPageRange(environment.MemoryMapStorage))
                 Diagnostics::Fatal("Startup", "boot-owned physical ranges are not page aligned");
 
+            if (!IsPageRange(environment.BootModuleStorage) ||
+                environment.BootModulePackageSize < ::Zos::Boot::BootPackageHeaderSize ||
+                environment.BootModulePackageSize > ::Zos::Boot::MaximumBootPackageBytes ||
+                environment.BootModuleStorage.Size != ((environment.BootModulePackageSize + PageSize - 1) & ~(PageSize - 1)) ||
+                environment.BootModuleStorage.Base > MaximumValue - environment.BootModuleStorage.Size)
+                Diagnostics::Fatal("Startup", "boot module storage is inconsistent");
+
             if (environment.MemoryMapStorage.Base == 0 || environment.MemoryMapSize == 0 ||
                 environment.MemoryMapDescriptorSize == 0 || environment.MemoryMapSize > environment.MemoryMapStorage.Size ||
                 (environment.MemoryMapSize % environment.MemoryMapDescriptorSize) != 0)
@@ -60,9 +68,11 @@ namespace Zos::Kernel::Boot {
             if (!ConvertRange(environment.KernelImage, context.KernelImage) ||
                 !ConvertRange(environment.KernelStack, context.BootstrapStack) ||
                 !ConvertRange(environment.EnvironmentStorage, context.EnvironmentStorage) ||
-                !ConvertRange(environment.MemoryMapStorage, context.MemoryMapStorage))
+                !ConvertRange(environment.MemoryMapStorage, context.MemoryMapStorage) ||
+                !ConvertRange(environment.BootModuleStorage, context.BootModuleStorage))
                 Diagnostics::Fatal("Startup", "failed to internalize boot-owned physical ranges");
 
+            context.BootModulePackageSize = environment.BootModulePackageSize;
             context.AcpiRsdp = PhysicalAddress(environment.AcpiRsdp);
             if (context.AcpiRsdp.IsNull())
                 Diagnostics::Fatal("Startup", "internalized ACPI RSDP is null");

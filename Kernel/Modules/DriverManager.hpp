@@ -12,7 +12,9 @@ namespace Zos::Kernel::Modules {
         DriverManager(const DriverManager&) = delete;
         DriverManager& operator=(const DriverManager&) = delete;
 
-        void Initialize(Memory::State& memory) noexcept;
+        void Initialize(Memory::State& memory, Executables::ExecutableImageView image) noexcept;
+
+        [[nodiscard]] bool VerifyLoadedProbe() const noexcept;
 
         [[nodiscard]] bool IsLoaded() const noexcept { return m_Interface.Probe != nullptr; }
 
@@ -37,6 +39,4 @@ namespace Zos::Kernel::Modules {
         ABI::DriverContext m_Context{};
         ABI::DriverInterface m_Interface{};
     };
-
-    [[nodiscard]] Executables::ExecutableImageView EmbeddedDriverImage() noexcept;
 }

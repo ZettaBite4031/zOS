@@ -236,7 +236,7 @@ namespace Zos::Kernel::Modules {
         for (Uint64 i = 0; i < layout.PageCount; i++) {
             const PhysicalAddress physical = m_Backing.Base() + i * PageSize;
             const auto mapping = memory.KernelPageMap.Translate(Layout::DirectMapAddress(physical));
-            Require(mapping.Mapped & mapping.Physical == physical && mapping.Options.Access == DirectAccess &&
+            Require(mapping.Mapped && mapping.Physical == physical && mapping.Options.Access == DirectAccess &&
                 mapping.Options.Cache == CachePolicy::WriteBack, "Unexpected driver backing alias.");
         }
 
@@ -295,14 +295,18 @@ namespace Zos::Kernel::Modules {
         return LoadResult::Success;
     }
 
-    void DriverManager::Initialize(Memory::State& memory) noexcept {
+    bool DriverManager::VerifyLoadedProbe() const noexcept {
+        return IsLoaded() && m_Interface.Probe() == ABI::DriverProbeValue;
+    }
+
+    void DriverManager::Initialize(Memory::State& memory, ExecutableImageView image) noexcept {
         Architecture::AMD64::ScopedInterruptDisable guard{};
         Require(memory.KernelPageMap.IsActive() && !IsLoaded(), "Invalid driver initialization state.");
 #if ZOS_INTEGRATION_TESTS
-        const auto image = EmbeddedDriverImage();
+        Require(image.IsValid() && image.Size >= sizeof(ELF::Header), "Missing boot driver image.");
         Require(Load(memory, { image.Data, sizeof(ELF::Header) - 1}, &Log) == LoadResult::InvalidImage, "Truncated driver accepted");
         DriverLayout layout{};
-        Require(Inspect(image, layout), "Embedded driver admission failed.");
+        Require(Inspect(image, layout), "Boot driver admission failed.");
         void* storage{};
         Require(memory.Heap.Allocate(image.Size, storage) == KernelHeapError::Success, "Driver admission probe allocation failed.");
         auto* bytes = static_cast<Uint8*>(storage);
@@ -354,11 +358,12 @@ namespace Zos::Kernel::Modules {
             memory.KernelPageMap.Statistics().MappedPages == mapped &&
             memory.KernelPageMap.Statistics().TablePages == tables &&
             memory.Physical.Statistics().AllocatedPages == allocated, "Rejected driver leaked resources.");
-        Require(Load(memory, image, &Log) == LoadResult::Success, "Embedded driver load failed.");
+        Require(Load(memory, image, &Log) == LoadResult::Success, "Boot driver load failed.");
         Require(m_Interface.Probe() == ABI::DriverProbeValue, "Relocated driver callback failed.");
         Diagnostics::Write("[zOS/Step28] Native driver entry, relocation, permissions, and rollback verified.\n");
 #else
-    Diagnostics::Write("[zOS/Drivers] Core profile: no boot drivers selected.\n");
+        Require(!image.IsValid(), "Unexpected Core boot driver.");
+        Diagnostics::Write("[zOS/Drivers] Core profile: no boot drivers selected.\n");
 #endif
     }
 }

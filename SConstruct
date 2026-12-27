@@ -14,6 +14,8 @@ from Environments import CreateKernelEnvironment, CreateUefiEnvironment, CreateU
 from Execution import CreateQemuCommand
 from Toolchain import Toolchain
 from UserImages import BuildRuntimeObjects, BuildNativeImages, BuildNativeModules
+from DriverImages import BuildDriverImage
+from BootPackage import WriteBootPackage
 
 configuration = ARGUMENTS.get("Configuration", "Debug")
 tests = ARGUMENTS.get("Tests", "Full")
@@ -32,7 +34,13 @@ user_environment = CreateUserEnvironment(repo_root, toolchain, configuration)
 user_runtime_objects = BuildRuntimeObjects(user_environment, output_root, repo_root)
 native_modules = BuildNativeModules(user_environment, output_root, repo_root, tests)
 native_images = BuildNativeImages(user_environment, output_root, repo_root, user_runtime_objects, native_modules, tests)
-loader = SConscript("Boot/UEFI/SConscript", exports={"uefi_environment": uefi_environment, "output_root": output_root})
+driver_images = [BuildDriverImage(kernel_environment, output_root, repo_root)[0]] if tests == "Full" else []
+boot_package = kernel_environment.Command(target=f"{output_root}/BootModules.zbp", source=driver_images,
+                                          action=Action(WriteBootPackage, "Packing boot modules", varlist=["BOOT_MODULE_NAMES"]),
+                                          BOOT_MODULE_NAMES=["Hello.sys"] if tests == "Full" else [])
+kernel_environment.Depends(boot_package, "#BuildSystem/BootPackage.py")
+loader = SConscript("Boot/UEFI/SConscript", exports={"uefi_environment": uefi_environment, "output_root": output_root,
+                                                   "boot_package": boot_package})
 kernel = SConscript("Kernel/SConscript", exports={"kernel_environment": kernel_environment, "output_root": output_root,
                                                  "native_images": native_images, "native_modules": native_modules, "tests": tests})
 host_execution_environment = os.environ.copy()
@@ -203,10 +211,12 @@ staged_loader = host_environment.Command(target=f"{output_root}/ESP/EFI/BOOT/BOO
                                          action=Action(CopyFile, "Staging $TARGET"))
 staged_kernel = host_environment.Command(target=f"{output_root}/ESP/zOS/Kernel.elf", source=kernel,
                                          action=Action(CopyFile, "Staging $TARGET"))
+staged_package = host_environment.Command(target=f"{output_root}/ESP/zOS/BootModules.zbp", source=boot_package,
+                                          action=Action(CopyFile, "Staging $TARGET"))
 ovmf_variables = host_environment.Command(target=f"{output_root}/Firmware/OVMF_VARS.fd", source=str(toolchain.OvmfVariablesTemplate),
                                           action=Action(CopyFile, "Preparing OVMF variable store $TARGET"))
 verification = [loader_verification, kernel_verification, *user_verifications, *module_verifications]
-build_products = [*verification, staged_loader, staged_kernel]
+build_products = [*verification, staged_loader, staged_kernel, staged_package]
 Default(build_products)
 Alias("build", build_products)
 Alias("verify", verification)

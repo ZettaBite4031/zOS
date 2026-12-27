@@ -62,6 +62,10 @@ The package contains only enough machinery to reach the system volume, such as t
 
 After the system volume is mounted, zOS switches to the complete on-disk module repository and resolves the remaining hardware.
 
+Step 29 defines the initial version of this container as `BootModules.zbp`. The format is little-endian, with a 40-byte header, 64-byte directory entries, 16-byte aligned image payloads, and a maximum of 64 modules and 16 MiB. The package contains unmodified SYS images; the kernel retains responsibility for privileged image admission, relocation, and initialization.
+
+The development build pins the exact package SHA-256 digest in the UEFI loader. This rejects unexpected package contents assuming the loader and firmware are trusted; it is not a production signing policy or an authenticated boot chain. The Full profile selects Hello.sys, while Core selects an empty package. Boot protocol V3 describes the package's separately reserved physical storage and exact byte length. Once the selected modules have copied their images, the kernel releases that storage.
+
 ## Pre-user hardware resolution
 
 Before user setup/login, the system should:

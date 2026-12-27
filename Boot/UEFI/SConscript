@@ -1,4 +1,6 @@
-Import("uefi_environment", "output_root")
+from BootPackage import WriteBootPackageDigest
+
+Import("uefi_environment", "output_root", "boot_package")
 
 component_output = f"{output_root}/Boot/UEFI"
 
@@ -12,6 +14,12 @@ loader_objects = [
         source="Handoff.cpp",
     ),
 ]
+
+digest_source = uefi_environment.Command(
+    target=f"{component_output}/Generated/BootPackageDigest.cpp", source=boot_package,
+    action=Action(WriteBootPackageDigest, "Pinning boot package digest"))
+uefi_environment.Depends(digest_source, "#BuildSystem/BootPackage.py")
+loader_objects.append(uefi_environment.Object(target=f"{component_output}/Generated/BootPackageDigest.obj", source=digest_source))
 
 loader = uefi_environment.Command(
     target=f"{component_output}/BOOTX64.EFI",

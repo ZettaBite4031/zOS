@@ -19,7 +19,7 @@ namespace Zos::Boot {
 
     inline constexpr Uint64 EnvironmentSignature{ MakeSignature('z', 'O', 'S', 'B', 'O', 'O', 'T', '\0') };
 
-    inline constexpr Uint32 ProtocolVersion{ 2 };
+    inline constexpr Uint32 ProtocolVersion{ 3 };
 
     struct PhysicalRange {
         Uint64 Base;
@@ -111,11 +111,33 @@ namespace Zos::Boot {
         Uint64 AcpiRsdp{};
     };
 
+    /* V3 carries the separately allocated boot module package. */
+    struct BootEnvironment_V3 final {
+        Uint64 Signature{};
+        Uint32 Version{};
+        Uint32 Size{};
+
+        Uint64 KernelEntryPoint{};
+        PhysicalRange KernelImage{};
+        PhysicalRange KernelStack{};
+        PhysicalRange EnvironmentStorage{};
+        PhysicalRange MemoryMapStorage{};
+
+        Uint64 MemoryMapSize{};
+        Uint64 MemoryMapDescriptorSize{};
+        Uint32 MemoryDescriptorVersion{};
+        Uint32 Reserved{};
+
+        Uint64 AcpiRsdp{};
+        PhysicalRange BootModuleStorage{};
+        Uint64 BootModulePackageSize{};
+    };
+
     /*
      * Kernel and loader code should use this alias rather than
      * baking a protocol revision into every subsystem API.
      */
-    using BootEnvironment = BootEnvironment_V2;
+    using BootEnvironment = BootEnvironment_V3;
 
     static_assert(sizeof(PhysicalRange) == 16);
     static_assert(sizeof(FirmwareMemoryDescriptor) == 40);
@@ -129,4 +151,8 @@ namespace Zos::Boot {
     static_assert(__builtin_offsetof(BootEnvironment_V2, MemoryMapStorage) == 72);
     static_assert(__builtin_offsetof(BootEnvironment_V2, MemoryMapSize) == 88);
     static_assert(__builtin_offsetof(BootEnvironment_V2, AcpiRsdp) == 112);
+
+    static_assert(sizeof(BootEnvironment_V3) == 144);
+    static_assert(__builtin_offsetof(BootEnvironment_V3, BootModuleStorage) == 120);
+    static_assert(__builtin_offsetof(BootEnvironment_V3, BootModulePackageSize) == 136);
 }

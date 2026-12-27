@@ -145,6 +145,7 @@ namespace Zos::Kernel::Memory {
         const Boot::PhysicalRange ranges[] = {
             environment.KernelImage, environment.KernelStack,
             environment.EnvironmentStorage, environment.MemoryMapStorage,
+            environment.BootModuleStorage,
         };
 
         bool overlap_found = false;
@@ -425,6 +426,7 @@ namespace Zos::Kernel::Memory {
         reserve_byte_range(environment.KernelStack);
         reserve_byte_range(environment.EnvironmentStorage);
         reserve_byte_range(environment.MemoryMapStorage);
+        reserve_byte_range(environment.BootModuleStorage);
         ReserveSpan(m_MetadataSpan);
 
         // Never allocate physical page zero. The VMM will independently keep VA
@@ -452,6 +454,7 @@ namespace Zos::Kernel::Memory {
             environment.KernelStack,
             environment.EnvironmentStorage,
             environment.MemoryMapStorage,
+            environment.BootModuleStorage,
         };
 
         for (const Boot::PhysicalRange& range : protected_ranges) {
@@ -488,6 +491,25 @@ namespace Zos::Kernel::Memory {
         const PhysicalMemoryInitializationError validation = ValidateMemoryMap(environment, descriptor_count, managed_pages, managed_region_capacity, conventional_pages);
         if (validation != PhysicalMemoryInitializationError::Success) return validation;
 
+        // The package is releasable only when every page originated in
+        // firmware-owned LoaderData, never arbitrary reserved RAM or MMIO.
+        const Uint64 package_end = environment.BootModuleStorage.Base + environment.BootModuleStorage.Size;
+        Uint64 cursor = environment.BootModuleStorage.Base;
+        while (cursor < package_end) {
+            Uint64 next = cursor;
+            for (Uint64 i = 0; i < descriptor_count; i++) {
+                const auto& descriptor = *DescriptorAt(environment, i);
+                Uint64 end{};
+                if (descriptor.Type == Boot::FirmwareMemoryType::LoaderData &&
+                    TryDescriptorEnd(descriptor, end) && descriptor.PhysStart <= cursor && cursor < end) {
+                    next = Minimum(end, package_end);
+                    break;
+                }
+            }
+            if (next == cursor) return PhysicalMemoryInitializationError::InvalidBootEnvironment;
+            cursor = next;
+        }
+
         if (managed_region_capacity > MaximumValue / sizeof(ManagedRegion))
             return PhysicalMemoryInitializationError::MetadataSizeOverflow;
 
@@ -518,6 +540,9 @@ namespace Zos::Kernel::Memory {
         m_BootstrapStackSpan = PhysicalSpan{ PhysicalAddress(environment.KernelStack.Base), environment.KernelStack.Size / PageSize };
         m_EnvironmentStorageSpan = PhysicalSpan{ PhysicalAddress(environment.EnvironmentStorage.Base), environment.EnvironmentStorage.Size / PageSize };
         m_MemoryMapStorageSpan = PhysicalSpan{ PhysicalAddress(environment.MemoryMapStorage.Base), environment.MemoryMapStorage.Size / PageSize };
+        m_BootModuleStorageSpan = PhysicalSpan{ PhysicalAddress(environment.BootModuleStorage.Base), environment.BootModuleStorage.Size / PageSize };
+        if (!SpanHasState(m_BootModuleStorageSpan, PageState::Reserved))
+            return PhysicalMemoryInitializationError::InvalidBootEnvironment;
 
         m_Initialized = true;
         return PhysicalMemoryInitializationError::Success;
@@ -715,6 +740,27 @@ namespace Zos::Kernel::Memory {
 
         m_BootstrapResourcesReleased = true;
         result.ReleasedPages = released_pages;
+        return BootstrapResourceReleaseError::Success;
+    }
+
+    BootstrapResourceReleaseError PhysicalMemoryManager::ReleaseBootModuleStorage(BootstrapResourceReleaseResult& result) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+
+        result = {};
+        if (!m_Initialized) return BootstrapResourceReleaseError::NotInitialized;
+        if (!m_BootMemoryReclaimed) return BootstrapResourceReleaseError::BootMemoryNotReclaimed;
+        if (!m_BootstrapResourcesReleased) return BootstrapResourceReleaseError::InvalidState;
+        if (m_BootModuleStorageSpan.IsEmpty()) return BootstrapResourceReleaseError::AlreadyReleased;
+
+        const Uint64 pages = m_BootModuleStorageSpan.PageCount;
+        if (!SpanHasState(m_BootModuleStorageSpan, PageState::Reserved) || pages > MaximumValue - m_Statistics.FreePages)
+            return BootstrapResourceReleaseError::InvalidState;
+        if (!SetSpanState(m_BootModuleStorageSpan, PageState::Free))
+            return BootstrapResourceReleaseError::InvalidState;
+
+        m_Statistics.FreePages += pages;
+        m_BootModuleStorageSpan = {};
+        result.ReleasedPages = pages;
         return BootstrapResourceReleaseError::Success;
     }
 
