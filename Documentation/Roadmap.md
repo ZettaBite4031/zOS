@@ -112,21 +112,21 @@ Step numbers refer to **feature milestones**, not commits or file sets. Completi
 
 ## Era IV — Modules, drivers, and hardware discovery
 
-### 27. Native module loader ← NEXT
+### 27. Native module loader ✅ 
 - Add imports, exports, relocations, dependency resolution, and version metadata.
 - Establish reusable infrastructure for DLLs, drivers, and compatibility modules.
 - Meet the [module contract](Modules.md): bounded parsing/dependencies, coordinated reservations, final permissions, versioned ABI, and transactional rollback/publication.
 
-### 28. Kernel driver module format
+### 28. Kernel driver module format ✅
 - Load privileged driver modules independently from the kernel image.
 - Add an explicit versioned driver ABI.
 - Define privileged-code admission/authentication policy before accepting external kernel code; driver metadata cannot grant its own authority.
 
-### 29. Boot-module package
+### 29. Boot-module package ✅
 - Let UEFI load the minimum storage-critical modules beside the kernel.
 - Break the dependency cycle between storage drivers and the disk containing them.
 
-### 30. Device and driver manager
+### 30. Device and driver manager ← NEXT
 - Enumerate hardware and match it to installed drivers.
 - Resolve dependencies and load only required modules.
 
