@@ -4,11 +4,12 @@
 #include <Kernel/Devices/Device.hpp>
 #include <Kernel/Modules/DriverImage.hpp>
 #include <Kernel/Modules/DriverSelection.hpp>
+#include <Kernel/Time/Clock.hpp>
 
 namespace Zos::Kernel::Modules {
     class DriverRegistry final {
     public:
-        void Initialize(Memory::State& memory, Devices::DeviceManager& devices, const ::Zos::Boot::BootPackage& package) noexcept;
+        void Initialize(Memory::State& memory, Devices::DeviceManager& devices, const ::Zos::Boot::BootPackage& package, const Time::MonotonicClock& clock) noexcept;
 
         [[nodiscard]] bool VerifyLoadedProbes(const Devices::DeviceManager& devices) const noexcept;
 

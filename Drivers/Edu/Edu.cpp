@@ -15,6 +15,78 @@ namespace {
     
     unsigned long long Probe() noexcept { return DriverProbeValue; }
 
+    bool Transfer(const DeviceResources& resources, unsigned int source, unsigned int destination, unsigned int length, unsigned int direction) noexcept {
+        void* access = resources.Context;
+        unsigned int command{};
+        if (!resources.Read(access, 0x98, 4, &command) || (command & 1) != 0 ||
+            !resources.Write(access, 0x80, 4, source) || !resources.Write(access, 0x88, 4, destination) ||
+            !resources.Write(access, 0x90, 4, length)) return false;
+
+        asm volatile("mfence" ::: "memory");
+        const auto start = resources.Milliseconds(access);
+        if (!resources.Write(access, 0x98, 4, 1 | direction)) return false;
+        do {
+            if (!resources.Read(access, 0x98, 4, &command)) return false;
+            if ((command & 1) == 0) {
+                asm volatile ("mfence" ::: "memory");
+                return true;
+            }
+            asm volatile("pause");
+        } while (resources.Milliseconds(access) - start < 5000);
+        return false;
+    }
+
+    unsigned char Pattern(unsigned long long id, unsigned int index) noexcept {
+        return static_cast<unsigned char>((id * 29 + index * 17 + (index >> 8)) ^ 0xA5);
+    }
+
+    bool VerifyDMA(const PciDeviceInformation& device, const DeviceResources& resources) noexcept {
+        void* access = resources.Context;
+        constexpr unsigned int PageSize{ 4096 };
+        constexpr unsigned int DeviceBuffer{ 0x40000 };
+        constexpr unsigned long long AddressLimit{ 0x0FFFFFFF };
+        DmaBuffer buffer{}, other{};
+        if (resources.SetBusMaster(access, true) || resources.ReleaseDMA(access) ||
+            resources.AllocateDMA(access, 0, AddressLimit, &other) ||
+            resources.AllocateDMA(access, 17, AddressLimit, &other) ||
+            resources.AllocateDMA(access, 2, PageSize - 1, &other) ||
+            resources.AllocateDMA(access, 2, AddressLimit + 1, &other) ||
+            !resources.AllocateDMA(access, 2, AddressLimit, &buffer)) return false;
+
+        bool verified = buffer.VirtualBase != nullptr && buffer.Length == 2 * PageSize &&
+            buffer.DeviceAddress >= PageSize && buffer.DeviceAddress % PageSize == 0 &&
+            buffer.DeviceAddress <= AddressLimit - (2 * PageSize - 1) &&
+            !resources.AllocateDMA(access, 1, AddressLimit, &other) && !resources.Release(access);
+        if (!verified) {
+            resources.ReleaseDMA(access);
+            return false;
+        }
+
+        auto* bytes = static_cast<volatile unsigned char*>(buffer.VirtualBase);
+        for (unsigned int i = 0; i < buffer.Length; i++)
+            if (bytes[i] != 0) verified = false;
+        for (unsigned int i = 0; i < PageSize; i++) bytes[i] = Pattern(device.ObjectId, i);
+        if (!verified || !resources.SetBusMaster(access, true)) {
+            resources.ReleaseDMA(access);
+            return false;
+        }
+
+        const auto source = static_cast<unsigned int>(buffer.DeviceAddress);
+        const auto destination = source + PageSize;
+        verified = !resources.SetBusMaster(access, true) && !resources.ReleaseDMA(access) && !resources.Release(access);
+        // On an incomplete transfer, leave the lease active. The kernel must not free it.
+        if (!Transfer(resources, source, DeviceBuffer, PageSize, 0)) return false;
+        for (unsigned int i = 0; i < PageSize; i++) bytes[i] = 0;
+        if (!Transfer(resources, DeviceBuffer, destination, PageSize, 2)) return false;
+
+        for (unsigned int i = 0; i < PageSize; i++)
+            if (bytes[i] != 0 || bytes[PageSize + i] != Pattern(device.ObjectId, i)) verified = false;
+
+        if (!resources.SetBusMaster(access, false)) return false;
+        const bool released = resources.ReleaseDMA(access);
+        return verified && released && !resources.ReleaseDMA(access) && !resources.SetBusMaster(access, true);
+    }
+
     DriverStatus AddDevice(const PciDeviceInformation* device, const DeviceResources* resources, unsigned long long* context) noexcept {
         if (device == nullptr || resources == nullptr || context == nullptr || device->ObjectId == 0 ||
             device->VendorId != 0x1234 || device->DeviceId != 0x11E8 || device->HeaderType != 0 ||
@@ -32,8 +104,9 @@ namespace {
             resources->Write(access, 4, 4, pattern) && resources->Read(access, 4, 4, &result) && result == ~pattern &&
             !resources->Read(access, bar.Length, 4, &result) &&
             !resources->Write(access, 1, 4, pattern);
+        const bool dma = verified && VerifyDMA(*device, *resources);
         const bool released = resources->Release(access);
-        if (!verified || !released || resources->Read(access, 0, 4, &result) || resources->Release(access))
+        if (!verified || !dma || !released || resources->Read(access, 0, 4, &result) || resources->Release(access))
             return DriverStatus::Rejected;
             
         for (auto id : g_Devices)

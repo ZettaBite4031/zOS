@@ -36,6 +36,7 @@ REQUIRED = (
     "[zOS/Step29] Native boot module package verified.",
     "[zOS/Step30] PCI discovery, dependency ordering, and native device binding verified.",
     "[zOS/Step31A] PCI resources, device MMIO, and resource release verified.",
+    "[zOS/Step31B] DMA allocation, bidirectional transfer, and release verified.",
     "[zOS/Kernel] Permanent kernel runtime entered.",
 )
 CORE_REQUIRED = (

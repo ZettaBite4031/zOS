@@ -23,7 +23,7 @@ namespace Zos::Kernel::Initialization {
             Memory::InitializePermanent(runtime.Memory, runtime.Boot);
             Platform::Initialize(runtime.Platform, runtime.Time, runtime.Boot, runtime.Architecture, runtime.Memory);
             Platform::PCI::Enumerate(runtime.Platform.Acpi, runtime.Memory, runtime.Devices);
-            Boot::InitializeModules(runtime.Boot, runtime.Memory, runtime.Drivers, runtime.Devices);
+            Boot::InitializeModules(runtime.Boot, runtime.Memory, runtime.Drivers, runtime.Devices, runtime.Time.Clock);
             Processes::Initialize(runtime.Processes, runtime.Memory);
             Scheduling::Initialize(runtime);
             Userspace::Initialize(runtime.Userspace, runtime.Architecture);

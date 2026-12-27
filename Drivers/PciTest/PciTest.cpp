@@ -37,8 +37,10 @@ namespace {
             !resources->Acquire(access, 0)) return DriverStatus::Rejected;
 
         // Test zero uses the synchronous no-eventfd path.
-        unsigned int width{}, offset{}, data{}, before{}, after{};
-        const bool verified = resources->Write(access, 0, 1, 0) &&
+                unsigned int width{}, offset{}, data{}, before{}, after{};
+        DmaBuffer dma{};
+        const bool verified = !resources->AllocateDMA(access, 1, 0x0FFFFFFF, &dma) &&
+            !resources->SetBusMaster(access, true) && resources->Write(access, 0, 1, 0) &&
             resources->Read(access, 1, 1, &width) && (width == 1 || width == 2 || width == 4) &&
             ReadHeader32(*resources, 4, offset) && ReadHeader32(*resources, 8, data) &&
             ReadHeader32(*resources, 12, before) && before == 0 &&

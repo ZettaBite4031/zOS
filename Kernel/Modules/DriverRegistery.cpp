@@ -13,7 +13,7 @@ namespace Zos::Kernel::Modules {
         }
     }
 
-    void DriverRegistry::Initialize(State& memory, Devices::DeviceManager& devices, const ::Zos::Boot::BootPackage& package) noexcept {
+    void DriverRegistry::Initialize(State& memory, Devices::DeviceManager& devices, const ::Zos::Boot::BootPackage& package, const Time::MonotonicClock& clock) noexcept {
         Architecture::AMD64::ScopedInterruptDisable guard{};
         Require(!m_Initialized && memory.KernelPageMap.IsActive() && package.Count() <= MaximumDrivers, "Invalid driver registery state");
 
@@ -62,12 +62,16 @@ namespace Zos::Kernel::Modules {
             if (bindings[i] == NoDriver) continue;
             auto& driver = m_Drivers[loaded[bindings[i]]];
             auto& device = devices.At(i);
-            unsigned long long context{};
-                        Devices::ResourceSession resources{};
-            Require(resources.Initialize(memory, device), "Device resource session failed");
+                        unsigned long long context{};
+            const auto free_pages = memory.Physical.Statistics().FreePages;
+            const auto allocated_pages = memory.Physical.Statistics().AllocatedPages;
+            Devices::ResourceSession resources{};
+            Require(resources.Initialize(memory, device, clock), "Device resource session failed");
             const auto access = resources.Interface();
             const bool added = driver.Image.AddDevice(device.Information(), access, context);
             Require(resources.Close(), "Device resource session close failed");
+            Require(memory.Physical.Statistics().FreePages == free_pages &&
+                memory.Physical.Statistics().AllocatedPages == allocated_pages, "Device DMA allocation leaked");
             Require(added && driver.Image.ProbeDevice(device.Information(), context) &&
                 device.Bind(driver.Id(), context), "Device initialization rejected.");
             bound++;
@@ -108,6 +112,7 @@ namespace Zos::Kernel::Modules {
             "Unexpected Full driver topology.");
         Diagnostics::Write("[zOS/Step30] PCI discovery, dependency ordering, and native device binding verified.\n");
         Diagnostics::Write("[zOS/Step31A] PCI resources, device MMIO, and resource release verified.\n");
+        Diagnostics::Write("[zOS/Step31B] DMA allocation, bidirectional transfer, and release verified.\n");
 #else
         Require(m_Count == 0 && bound == 0 && devices.Count() != 0, "Unexpected Core driver topology");
         Diagnostics::Write("[zOS/Drivers] Core profile: no boot drivers selected.\n");

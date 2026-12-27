@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test the production PCI BAR decoding and register bounds on the host."""
+"""Test PCI resource decoding, DMA ranges, and the EDU driver on the host."""
 from __future__ import annotations
 
 import argparse
@@ -25,11 +25,14 @@ def main() -> int:
         for optimization in ("-O0", "-O2"):
             executable = Path(temporary) / f"drivers{optimization}"
             command = [*shlex.split(args.cxx), "-std=c++23", optimization, "-Wall", "-Wextra", "-Wpedantic", "-Werror",
-                       "-fsanitize=undefined,bounds", "-fno-sanitize-recover=all", "-I", str(ROOT),
-                       str(ROOT / "Tools/Tests/PciResources.cpp"), "-o", str(executable)]
-            subprocess.run(command, check=True)
+                       "-fsanitize=undefined,bounds", "-fno-sanitize-recover=all", "-I", str(ROOT)]
+            subprocess.run([*command, str(ROOT / "Tools/Tests/PciResources.cpp"), "-o", str(executable)], check=True)
             print(f"{optimization}:", flush=True)
             subprocess.run([str(executable)], check=True)
+            dma = Path(temporary) / f"dma{optimization}"
+            subprocess.run([*command, str(ROOT / "Tools/Tests/DmaTransfers.cpp"), str(ROOT / "Drivers/Edu/Edu.cpp"),
+                            "-o", str(dma)], check=True)
+            subprocess.run([str(dma)], check=True)
     return 0
 
 

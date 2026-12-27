@@ -13,7 +13,8 @@ namespace Zos::Kernel::Boot {
         }
     }
 
-    void InitializeModules(Context& context, Memory::State& memory, Modules::DriverRegistry& drivers, Devices::DeviceManager& devices) noexcept {        const auto span = context.BootModuleStorage;
+    void InitializeModules(Context& context, Memory::State& memory, Modules::DriverRegistry& drivers, Devices::DeviceManager& devices, const Time::MonotonicClock& clock) noexcept {        
+        const auto span = context.BootModuleStorage;
         Require(!span.IsEmpty() && context.BootModulePackageSize != 0 && memory.KernelPageMap.IsActive(), "Invalid package lifetime.");
 
         const auto direct = Layout::DirectMapAddress(span.Base);
@@ -41,7 +42,7 @@ namespace Zos::Kernel::Boot {
 #else
             Require(package.Count() == 0, "Unexpected Core boot module count.");
 #endif
-            drivers.Initialize(memory, devices, package);
+            drivers.Initialize(memory, devices, package, clock);
         }
 
         const Uint64 free_pages = memory.Physical.Statistics().FreePages;

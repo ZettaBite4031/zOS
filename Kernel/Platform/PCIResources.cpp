@@ -60,6 +60,14 @@ namespace Zos::Kernel::Platform::PCI {
         return true;
     }
 
+    bool ResourceConfiguration::SetBusMaster(bool enabled) noexcept {
+        if (!m_Mapping.IsMapped()) return false;
+        auto* command = reinterpret_cast<volatile Memory::Uint16*>(m_Mapping.Base().Value() + 4);
+        if ((*command & 3u) != 2u) return false;
+        *command = static_cast<Memory::Uint16>((*command & ~4u) | (enabled ? 4u : 0u));
+        return (*command & 7u) == (enabled ? 6u : 2u);
+    }
+
     bool ResourceConfiguration::Close() noexcept {
         if (!m_Mapping.IsMapped()) return false;
         const bool disabled = SetMemoryDecode(false);

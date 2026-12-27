@@ -5,10 +5,11 @@
 namespace Zos::Kernel::Devices {
     using namespace Memory;
 
-    bool ResourceSession::Initialize(State& memory, const Device& device) noexcept {
-        if (m_Device != nullptr || !device.ResourcesReady() || !m_Configuration.Initialize(memory, device)) return false;
+    bool ResourceSession::Initialize(State& memory, const Device& device, const Time::MonotonicClock& clock) noexcept {
+        if (m_Device != nullptr || !clock.IsInitialized() || !device.ResourcesReady() || !m_Configuration.Initialize(memory, device)) return false;
         m_Memory = &memory;
         m_Device = &device;
+        m_Clock = &clock;
         return true;
     }
 
@@ -29,6 +30,19 @@ namespace Zos::Kernel::Devices {
             },
             .Release = [](void* context) noexcept {
                 return context != nullptr && static_cast<ResourceSession*>(context)->Release();
+            },
+            .AllocateDMA = [](void* context, Uint32 pages, Uint64 maximum_address, ABI::DmaBuffer* buffer) noexcept {
+                return context != nullptr && buffer != nullptr && static_cast<ResourceSession*>(context)->AllocateDMA(pages, maximum_address, *buffer);
+            },
+            .SetBusMaster = [](void* context, bool enabled) noexcept {
+                return context != nullptr && static_cast<ResourceSession*>(context)->SetBusMaster(enabled);
+            },
+            .ReleaseDMA = [](void* context) noexcept {
+                return context != nullptr && static_cast<ResourceSession*>(context)->ReleaseDMA();
+            },
+            .Milliseconds = [](void* context) noexcept -> Uint64 {
+                const auto* session = static_cast<ResourceSession*>(context);
+                return session != nullptr && session->m_Clock != nullptr ? session->m_Clock->Milliseconds() : 0;
             },
         };
     }
@@ -85,7 +99,7 @@ namespace Zos::Kernel::Devices {
     }
 
     bool ResourceSession::Release() noexcept {
-        if (!m_Mapping.IsMapped()) return false;
+        if (!m_Mapping.IsMapped() || m_BusMaster || m_Dma.IsAllocated()) return false;
         if (!m_Configuration.SetMemoryDecode(false) || m_Mapping.Release() != MmioMappingError::Success)
             Diagnostics::Fatal("Devices", "Resource release failed");
         m_Resource = {};
@@ -95,11 +109,38 @@ namespace Zos::Kernel::Devices {
 
     bool ResourceSession::Close() noexcept {
         if (m_Device == nullptr) return false;
+        if (m_BusMaster) Diagnostics::Fatal("DMA", "Driver returned with bus mastering enabled");
+        const bool dma_leaked = m_Dma.IsAllocated();
+        if (dma_leaked && !ReleaseDMA()) return false;
         const bool leaked = m_Mapping.IsMapped();
         if (leaked && !Release()) return false;
         const bool closed = m_Configuration.Close();
         m_Device = nullptr;
         m_Memory = nullptr;
-        return closed && !leaked;
+        m_Clock = nullptr;
+        return closed && !leaked && !dma_leaked;
+    }
+
+    bool ResourceSession::AllocateDMA(Uint32 pages, Uint64 maximum_address, ABI::DmaBuffer& buffer) noexcept {
+        if (m_Device == nullptr || !m_Mapping.IsMapped() || m_BusMaster) return false;
+        const auto& info = m_Device->Information();
+        // Until translation and general DMA capabilities exist, only EDU may bus-master.
+        if (info.VendorId != 0x1234 || info.DeviceId != 0x11E8 || maximum_address > 0x0FFFFFFF) return false;
+        return m_Dma.Allocate(*m_Memory, pages, maximum_address, buffer);
+    }
+
+    bool ResourceSession::SetBusMaster(bool enabled) noexcept {
+        if (!m_Dma.IsAllocated() || !m_Mapping.IsMapped() || m_BusMaster == enabled) return false;
+        // The driver must observe completion before surrendering DMA ownership.
+        Uint32 command{};
+        if (!Read(0x98, 4, command) || (command & 1) != 0) return false;
+        if (!m_Configuration.SetBusMaster(enabled)) Diagnostics::Fatal("DMA", "PCI bus master transition failed");
+        m_BusMaster = enabled;
+        return true;
+    }
+
+    bool ResourceSession::ReleaseDMA() noexcept {
+        if (m_Memory == nullptr || m_BusMaster) return false;
+        return m_Dma.Release(*m_Memory);
     }
 }

@@ -55,6 +55,7 @@ namespace Zos::Kernel::Platform::PCI {
         [[nodiscard]] bool Initialize(Memory::State& memory, const Devices::Device& device) noexcept;
         [[nodiscard]] bool Probe(ABI::ResourceInformation (&resources)[6]) noexcept;
         [[nodiscard]] bool SetMemoryDecode(bool enabled) noexcept;
+        [[nodiscard]] bool SetBusMaster(bool enabled) noexcept;
         [[nodiscard]] bool Close() noexcept;
 
     private:
