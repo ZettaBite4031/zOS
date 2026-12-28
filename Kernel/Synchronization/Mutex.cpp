@@ -8,7 +8,13 @@
 namespace Zos::Kernel::Synchronization {
     SynchronizationError Mutex::Initialize() noexcept {
         if (m_Initialized) return SynchronizationError::AlreadyInitialized;
-        if (!InitializeObject(ObjectKind)) return SynchronizationError::InvalidState;
+        if (!InitializeObject(ObjectKind, [](Objects::Object& base) noexcept {
+            auto& object = static_cast<Mutex&>(base);
+            if (!object.m_Waiters.IsEmpty() || !object.m_Waiters.Validate() || object.m_Owner != nullptr || object.m_OwnerPrevious != nullptr || object.m_OwnerNext != nullptr)
+                Diagnostics::Fatal("Mutex", "final destruction with live subsystem links");
+            object.m_Abandoned = false;
+            object.m_Initialized = false;
+        })) return SynchronizationError::InvalidState;
         m_Initialized = true;
         return SynchronizationError::Success;
     }
@@ -16,6 +22,7 @@ namespace Zos::Kernel::Synchronization {
     void Mutex::AttachOwner(Scheduling::Thread& owner) noexcept {
         if (m_Owner != nullptr || m_OwnerPrevious != nullptr || m_OwnerNext != nullptr || m_Abandoned)
             Diagnostics::Fatal("Mutex", "invalid mutex ownership attachment");
+        if (!RetainReference()) Diagnostics::Fatal("Mutex", "could not retain ownership link");
         m_Owner = &owner;
         m_OwnerNext = owner.m_OwnedMutexHead;
         if (m_OwnerNext != nullptr) m_OwnerNext->m_OwnerPrevious = this;
@@ -38,6 +45,9 @@ namespace Zos::Kernel::Synchronization {
     SynchronizationError Mutex::Wait(Scheduling::Scheduler& scheduler) noexcept {
         if (!m_Initialized) return SynchronizationError::NotInitialized;
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        Objects::ObjectReference<Objects::Object> operation{};
+        if (!Pin(operation)) return SynchronizationError::InvalidState;
+
         auto* current = scheduler.CurrentThread();
         if (current == nullptr || current->State() != Scheduling::ThreadState::Running)
             return SynchronizationError::InvalidState;
@@ -63,6 +73,8 @@ namespace Zos::Kernel::Synchronization {
         if (error != SynchronizationError::Success) return error;
         DetachOwner();
         if (woken != nullptr) AttachOwner(*woken);
+        // The old link remains pinned until handoff has fully committed.
+        DropReference();
         return SynchronizationError::Success;
     }
 
@@ -77,6 +89,7 @@ namespace Zos::Kernel::Synchronization {
             Uint64 woken{};
             if (mutex.m_Waiters.WakeAll(scheduler, woken) != SynchronizationError::Success)
                 Diagnostics::Fatal("Mutex", "failed to wake abandoned mutex waiters");
+            mutex.DropReference();
         }
     }
 

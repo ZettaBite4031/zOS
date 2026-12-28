@@ -19,6 +19,7 @@ REQUIRED = (
     "[zOS/Object] Kernel object and handle model verified.",
     "[zOS/Sync] Waitable synchronization model verified.",
     "[zOS/Section] Shared sections and mapped memory verified.",
+    "[zOS/Section] Final view and handle release reclaimed backing.",
     "[zOS/IPC] Native IPC model verified.",
     "[zOS/Service] Native system service model verified.",
     "[zOS/Security] Process security foundation verified.",
@@ -37,6 +38,9 @@ REQUIRED = (
     "[zOS/Step31C] Translated DMA, cross-domain denial, and revocation verified.",
     "[zOS/Step32] Device interface publication, versioning, and dispatch verified.",
     "[zOS/IOMMU] VT-d translation active; two isolated EDU requesters.",
+    "[zOS/Object] Owner release, closing, and final destruction verified.",
+    "[zOS/Object] Mutex ownership and armed timer references drained.",
+    "[zOS/Section] Final release returned physical pages and heap metadata.",
     "[zOS/Scheduler] Dedicated idle context initialized.",
     "[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.",
     "[zOS/Runtime] Bootstrap retired; IRQ-submitted supervision slept and woke repeatedly.",
@@ -51,6 +55,9 @@ CORE_REQUIRED = (
     "[zOS/Service] Service readiness handshake verified.",
     "[zOS/Tests] Core profile: integration suite omitted.",
     "[zOS/IOMMU] DMAR absent; untranslated fixture DMA only.",
+    "[zOS/Object] Owner release, closing, and final destruction verified.",
+    "[zOS/Object] Mutex ownership and armed timer references drained.",
+    "[zOS/Section] Final release returned physical pages and heap metadata.",
     "[zOS/Scheduler] Dedicated idle context initialized.",
     "[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.",
     "[zOS/Runtime] Bootstrap retired; IRQ-submitted supervision slept and woke repeatedly.",
@@ -81,6 +88,7 @@ class BootMonitor:
         self.observed: set[str] = set()
         self.forbidden = {TRANSLATED, STEP31C} if not boot.iommu or boot.profile == "Core" else {UNTRANSLATED}
         if boot.profile == "Core":
+            self.forbidden.add("[zOS/Section] Final view and handle release reclaimed backing.")
             self.forbidden.update(marker for marker in REQUIRED if marker.startswith(("[zOS/Step30]", "[zOS/Step31", "[zOS/Step32]")))
         else:
             self.forbidden.update((CORE_ONLY, "[zOS/Drivers] Core profile: no boot drivers selected.",

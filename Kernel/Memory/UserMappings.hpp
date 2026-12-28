@@ -43,6 +43,8 @@ namespace Zos::Kernel::Memory {
 
         [[nodiscard]] UserMappingError MapSection(Section& section, Uint64 section_page_offset, Uint64 page_count, PageAccess protection, VirtualAddress& output) noexcept;
 
+        [[nodiscard]] UserMappingError MapSection(Objects::ObjectReference<Section>& reference, Uint64 section_page_offset, Uint64 page_count, PageAccess protection, VirtualAddress& output) noexcept;
+
         [[nodiscard]] UserMappingError UnmapView(VirtualAddress base) noexcept;
 
         [[nodiscard]] UserMappingError UnmapAll() noexcept;

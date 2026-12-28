@@ -2,9 +2,35 @@
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Memory/Layout.hpp>
+#include <Kernel/Memory/Section.hpp>
 #include <Kernel/Runtime/New.hpp>
 
 namespace Zos::Kernel::Memory::SelfTest {
+    void VerifySectionLifecycle(State& memory) noexcept {
+        Section section{};
+        constexpr Uint64 pages{3};
+        const auto heap_allocations = memory.Heap.Statistics().AllocationCount;
+        const auto heap_bytes = memory.Heap.Statistics().RequestedBytes;
+        if (section.Initialize(memory.Physical, memory.Heap, pages, PageAccess::Read | PageAccess::Write) != SectionError::Success)
+            Diagnostics::Fatal("Section", "lifecycle section allocation failed");
+        const auto allocated = memory.Physical.Statistics().AllocatedPages;
+        const auto free = memory.Physical.Statistics().FreePages;
+        Objects::ObjectReference<Section> held{};
+        if (!Objects::ObjectReference<Section>::Acquire(section, held) || !section.ReleaseOwner() ||
+            !section.Validate() || section.ReferenceCount() != 1 ||
+            memory.Physical.Statistics().AllocatedPages != allocated)
+            Diagnostics::Fatal("Section", "owner release invalidated retained backing");
+        held.Reset();
+        if (section.LifecycleState() != Objects::ObjectState::Destroyed || section.ReferenceCount() != 0 ||
+            !section.Page(0).IsNull() || section.IsInitialized() ||
+            memory.Physical.Statistics().AllocatedPages != allocated - pages ||
+            memory.Physical.Statistics().FreePages != free + pages ||
+            memory.Heap.Statistics().AllocationCount != heap_allocations ||
+            memory.Heap.Statistics().RequestedBytes != heap_bytes || !memory.Heap.Validate())
+            Diagnostics::Fatal("Section", "final release did not return backing and metadata");
+        Diagnostics::Write("[zOS/Section] Final release returned physical pages and heap metadata.\n");
+    }
+
     void VerifyPhysicalAllocator(State& memory) noexcept {
         PhysicalMemoryManager& manager = memory.Physical;
 

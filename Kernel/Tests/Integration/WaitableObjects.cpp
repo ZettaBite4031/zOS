@@ -195,6 +195,12 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
             if (g_Fixture.Event.WaiterCount() != 1 || !g_Fixture.Event.Validate())
                 Diagnostics::Fatal("Event", "event wait queue is invalid");
 
+            Objects::ObjectReference<Synchronization::Event> held{};
+            if (!Objects::ObjectReference<Synchronization::Event>::Acquire(g_Fixture.Event, held) ||
+                !g_Fixture.Event.ReleaseOwner() ||
+                g_Fixture.Event.LifecycleState() != Objects::ObjectState::Closing)
+                Diagnostics::Fatal("Event", "could not retire owner while waiter was blocked");
+
             StartProcess(runtime, g_Fixture.EventSignaler);
 
             WaitForTermination(runtime, g_Fixture.EventWaiter, &g_Fixture.EventSignaler);
@@ -207,6 +213,10 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
 
             if (g_Fixture.Event.Reset() != Synchronization::SynchronizationError::Success)
                 Diagnostics::Fatal("Event", "failed to reset integration event");
+            held.Reset();
+            if (g_Fixture.Event.ReferenceCount() != 0 || g_Fixture.Event.IsInitialized() ||
+                g_Fixture.Event.LifecycleState() != Objects::ObjectState::Destroyed)
+                Diagnostics::Fatal("Event", "final wait/handle reference did not destroy event");
         }
 
         void VerifySemaphore(KernelRuntime& runtime) noexcept {
@@ -306,6 +316,14 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
                 if (fixture.Mutexes[i].Owner() != &fixture.Owner.MainThread() || fixture.Mutexes[i].WaiterCount() != 1 || !fixture.Mutexes[i].Validate())
                     Diagnostics::Fatal("Mutex", "abandonment fixture lost ownership or waiters");
             }
+            // Retire one mutex owner while it is linked to the terminating
+            // thread and a user waiter is blocked. Keep only a test reference
+            // for post-abandonment inspection; the other permits a late open.
+            Objects::ObjectReference<Synchronization::Mutex> closing{};
+            if (!Objects::ObjectReference<Synchronization::Mutex>::Acquire(fixture.Mutexes[1], closing) ||
+                !fixture.Mutexes[1].ReleaseOwner())
+                Diagnostics::Fatal("Mutex", "could not retire owner during abandonment fixture");
+
             if (fixture.Gate.Signal(runtime.Scheduling.BootstrapScheduler) != Synchronization::SynchronizationError::Success)
                 Diagnostics::Fatal("Mutex", "abandonment owner gate failed");
             WaitForTermination(runtime, fixture.Owner, &fixture.Waiters[0]);
@@ -322,6 +340,9 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
                     fixture.Mutexes[i].WaiterCount() != 0 || !fixture.Mutexes[i].Validate() || fixture.Mutexes[i].ReferenceCount() != 1)
                     Diagnostics::Fatal("Mutex", "owner death did not poison and drain its mutexes");
             }
+            closing.Reset();
+            if (fixture.Mutexes[1].LifecycleState() != Objects::ObjectState::Destroyed)
+                Diagnostics::Fatal("Mutex", "abandoned closing mutex did not finalize");
             PrepareProcess(runtime, fixture.LateWaiter, base + 3, base + 3, Contract::Role::AbandonedWaiter,
                 fixture.Mutexes[0], Synchronization::WaitRight | Synchronization::MutexReleaseRight);
             StartProcess(runtime, fixture.LateWaiter);

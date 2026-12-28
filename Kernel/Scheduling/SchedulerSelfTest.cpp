@@ -4,6 +4,7 @@
 #include <Kernel/Architecture/AMD64/ProcessorLocal.hpp>
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
 #include <Kernel/Synchronization/Timer.hpp>
+#include <Kernel/Synchronization/Mutex.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 
 namespace Zos::Kernel::Scheduling::SelfTest {
@@ -301,6 +302,60 @@ namespace Zos::Kernel::Scheduling::SelfTest {
                 Diagnostics::Fatal("Scheduler", "last-runnable blocking did not return from idle");
         }
         Diagnostics::Write("[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.\n");
+
+        // Ownership links themselves retain an object independently of
+        // handles, including when the only remaining reference is the link.
+        auto& scheduler = runtime.Scheduling.BootstrapScheduler;
+        using Synchronization::SynchronizationError;
+        Synchronization::Mutex mutex{};
+        if (mutex.Initialize() != SynchronizationError::Success ||
+            mutex.Wait(scheduler) != SynchronizationError::Success ||
+            !mutex.ReleaseOwner() || mutex.ReferenceCount() != 1 || !mutex.Validate() ||
+            mutex.Release(scheduler) != SynchronizationError::Success ||
+            mutex.LifecycleState() != Objects::ObjectState::Destroyed)
+            Diagnostics::Fatal("Mutex", "owner link failed to retain closing mutex");
+
+        Synchronization::Timer timer{};
+        {
+            Architecture::AMD64::ScopedInterruptDisable guard{};
+            if (timer.Initialize() != SynchronizationError::Success ||
+                timer.Arm(runtime.Time.Clock, 30'000'000ULL) != SynchronizationError::Success ||
+                timer.Arm(runtime.Time.Clock, 30'000'000ULL) != SynchronizationError::Success ||
+                !timer.ReleaseOwner() || timer.ReferenceCount() != 1 || !timer.Validate())
+                Diagnostics::Fatal("Timer", "armed list did not retain closing timer");
+        }
+        const auto lifecycle_start = runtime.Time.Clock.Nanoseconds();
+        for (;;) {
+            {
+                Architecture::AMD64::ScopedInterruptDisable guard{};
+                if (timer.LifecycleState() == Objects::ObjectState::Destroyed) break;
+            }
+            if (runtime.Time.Clock.Nanoseconds() - lifecycle_start > PreemptionTimeoutNanoseconds)
+                Diagnostics::Fatal("Timer", "armed-list final reference did not drain");
+            __asm__ volatile("pause" ::: "memory");
+        }
+        if (timer.ReferenceCount() != 0 || timer.IsInitialized())
+            Diagnostics::Fatal("Timer", "final expiration did not destroy timer");
+
+        Synchronization::Timer cancelled{};
+        Objects::ObjectReference<Synchronization::Timer> held{};
+        {
+            Architecture::AMD64::ScopedInterruptDisable guard{};
+            if (cancelled.Initialize() != SynchronizationError::Success ||
+                !Objects::ObjectReference<Synchronization::Timer>::Acquire(cancelled, held) ||
+                cancelled.Arm(runtime.Time.Clock, 30'000'000ULL) != SynchronizationError::Success ||
+                !cancelled.ReleaseOwner() || held->Cancel() != SynchronizationError::Success ||
+                cancelled.ReferenceCount() != 1)
+                Diagnostics::Fatal("Timer", "timer cancel did not release armed-list reference");
+        }
+        held.Reset();
+        if (cancelled.LifecycleState() != Objects::ObjectState::Destroyed)
+            Diagnostics::Fatal("Timer", "cancelled timer final release failed");
+
+        if (!g_IdleWakeTimer.ReleaseOwner() || g_IdleWakeTimer.LifecycleState() != Objects::ObjectState::Destroyed)
+            Diagnostics::Fatal("Timer", "scheduler self-test timer did not retire");
+        Diagnostics::Write("[zOS/Object] Mutex ownership and armed timer references drained.\n");
+
 
         Diagnostics::Write("[zOS/Scheduler] Both runnable threads made forward progress.\n");
         Diagnostics::Write("[zOS/Scheduler] Timer preemptions: ");

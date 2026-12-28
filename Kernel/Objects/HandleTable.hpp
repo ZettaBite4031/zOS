@@ -57,7 +57,7 @@ namespace Zos::Kernel::Objects {
             if (!GrantsAccess(entry->Rights, required_rights))
                 return HandleError::AccessDenied;
 
-            if (!entry->ObjectPointer->AddReference())
+            if (!entry->ObjectPointer->AddReference(true))
                 return HandleError::ReferenceOverflow;
 
             output.Adopt(*static_cast<T*>(entry->ObjectPointer));
@@ -75,6 +75,7 @@ namespace Zos::Kernel::Objects {
 
     private:
         friend class ::Zos::Kernel::Security::CapabilityAccess;
+        friend void SelfTest::VerifyLifecycle() noexcept;
         friend void SelfTest::VerifyFoundation(Processes::Process& subject) noexcept;
 
         [[nodiscard]] HandleError Install(Object& object, AccessMask rights, Handle& output) noexcept;

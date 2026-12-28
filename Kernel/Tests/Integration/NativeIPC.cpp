@@ -153,6 +153,12 @@ namespace Zos::Kernel::Tests::Integration::NativeIPC {
         Start(runtime, g_Fixture.Server);
         WaitForServerBlock(runtime, *server);
 
+        Objects::ObjectReference<IPC::Port> request{};
+        if (!Objects::ObjectReference<IPC::Port>::Acquire(g_Fixture.RequestPort, request) ||
+            !g_Fixture.RequestPort.ReleaseOwner() ||
+            g_Fixture.RequestPort.LifecycleState() != Objects::ObjectState::Closing)
+            Diagnostics::Fatal("IPC", "request port retirement while blocked failed");
+
         Diagnostics::Write("[zOS/IPC] Blocking receive verified.\n");
 
         Start(runtime, g_Fixture.Client);
@@ -170,6 +176,12 @@ namespace Zos::Kernel::Tests::Integration::NativeIPC {
             g_Fixture.RequestPort.ReferenceCount() != 1 || g_Fixture.ReplyPort.ReferenceCount() != 1 ||
             !g_Fixture.Shared.Validate())
             Diagnostics::Fatal("IPC", "IPC integration leaked object references");
+
+        request.Reset();
+        if (g_Fixture.RequestPort.LifecycleState() != Objects::ObjectState::Destroyed ||
+            !g_Fixture.ReplyPort.ReleaseOwner() || !g_Fixture.Shared.ReleaseOwner() ||
+            g_Fixture.ReplyPort.ReferenceCount() != 0 || g_Fixture.Shared.ReferenceCount() != 0)
+            Diagnostics::Fatal("IPC", "completed IPC fixture did not release its objects");
 
         Diagnostics::Write("[zOS/IPC] Sender identity propagation verified.\n");
         Diagnostics::Write("[zOS/User] Native message round trip verified.\n");

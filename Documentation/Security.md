@@ -22,7 +22,7 @@ Object IDs never wrap into reusable identities: exhaustion stops object creation
 
 `Security::AccessCheck` evaluates a fixed-capacity additive allowlist. Rules match an exact principal or an explicitly selected principal kind. Every requested bit must be allowed. Empty descriptors deny every principal, including Kernel. There are no implicit owner grants, null-descriptor exceptions, deny-ACE ordering, inheritance, or maximum-access expansion.
 
-Object descriptors are installed once before capability publication. The first successful handle installation freezes even a default empty descriptor. Rights must belong to that object type; zero and unknown masks fail. Policy checks do not mutate objects, handles, or reference counts.
+Object descriptors are installed once before capability publication. The first successful handle installation freezes even a default empty descriptor. Rights must belong to that object type; zero and unknown masks fail. Policy checks do not mutate objects, handles, or reference counts. Owner retirement prevents new publication and raw reference acquisition, but does not revoke existing rights. Existing handle acquisitions retain references until operations finish; the final release is allowed only after owner retirement. Closing a handle withdraws the slot before finalization, and a destroyed object cannot be republished.
 
 Two capability-acquisition paths exist:
 

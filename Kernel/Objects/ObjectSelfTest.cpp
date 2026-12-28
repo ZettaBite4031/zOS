@@ -4,6 +4,11 @@
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Objects/HandleTable.hpp>
+#include <Kernel/Synchronization/Event.hpp>
+#include <Kernel/Synchronization/Semaphore.hpp>
+#include <Kernel/Synchronization/Mutex.hpp>
+#include <Kernel/Synchronization/Timer.hpp>
+#include <Kernel/IPC/Port.hpp>
 
 namespace Zos::Kernel::Objects::SelfTest {
     namespace {
@@ -19,6 +24,106 @@ namespace Zos::Kernel::Objects::SelfTest {
                 return InitializeObject(ObjectKind);
             }
         };
+
+        class LifecycleProbe final : public Object {
+        public:
+            inline static constexpr ObjectType ObjectKind{ ObjectType::Event };
+            [[nodiscard]] bool Initialize() noexcept {
+                return InitializeObject(ObjectKind, [](Object& base) noexcept {
+                    auto& probe = static_cast<LifecycleProbe&>(base);
+                    ++probe.Finalizations;
+                    ObjectReference<Object> bad{};
+                    if (probe.LifecycleState() != ObjectState::Destroying || probe.ReferenceCount() != 0 ||
+                        probe.IsObjectInitialized() || probe.ReleaseOwner() ||
+                        ObjectReference<Object>::Acquire(probe, bad) || Architecture::AMD64::InterruptsEnabled())
+                        Diagnostics::Fatal("Object", "finalizer permitted resurrection or ran unmasked");
+                    if (probe.Table != nullptr && (probe.Table->AcquireAny(probe.LastHandle, QueryRight, bad) != HandleError::InvalidHandle ||
+                        probe.Table->ActiveCount() != 0 || !probe.Table->Validate()))
+                        Diagnostics::Fatal("Object", "finalizer observed a published final handle");
+                });
+            }
+            Uint64 Finalizations{};
+            HandleTable* Table{};
+            Handle LastHandle{};
+        };
+
+        void Require(bool condition, const char* message) noexcept {
+            if (!condition) Diagnostics::Fatal("Object", message);
+        }
+    }
+
+    void VerifyLifecycle() noexcept {
+        HandleTable table{};
+        LifecycleProbe object{}, immediate{}, close_all{};
+        TestObject<ObjectType::Process> pinned{};
+        Handle first{}, second{}, invalid{};
+        ObjectReference<LifecycleProbe> held{}, clone{}, denied{};
+        ObjectReference<Object> generic{};
+        Require(table.Initialize() == HandleError::Success && object.Initialize() &&
+            immediate.Initialize() && close_all.Initialize() && pinned.Initialize(), "lifecycle fixture initialization failed");
+        Require(!pinned.ReleaseOwner() && pinned.ReferenceCount() == 1, "permanent owner was dropped");
+        Require(immediate.ReleaseOwner() && immediate.Finalizations == 1 &&
+            immediate.LifecycleState() == ObjectState::Destroyed && !immediate.Initialize() &&
+            !immediate.ReleaseOwner(), "owner-only final release failed");
+
+        Require(table.Install(object, QueryRight, first) == HandleError::Success &&
+            table.Install(object, QueryRight, second) == HandleError::Success &&
+            table.Acquire(first, QueryRight, held) == HandleError::Success &&
+            object.LifecycleState() == ObjectState::Published && object.ReferenceCount() == 4,
+            "published reference accounting failed");
+        Require(object.ReleaseOwner() && object.LifecycleState() == ObjectState::Closing &&
+            !object.HasOwner() && object.ReferenceCount() == 3 && !object.ReleaseOwner() &&
+            object.Finalizations == 0 && table.Validate(), "owner retirement destroyed a live object");
+        Require(table.Install(object, QueryRight, invalid) == HandleError::InvalidObject &&
+            !invalid.IsValid() && !ObjectReference<LifecycleProbe>::Acquire(object, denied) &&
+            !object.SetSecurityPolicy({}) && object.ReferenceCount() == 3,
+            "closing object accepted new publication");
+        Require(table.AcquireAny(second, QueryRight, generic) == HandleError::Success &&
+            held.Clone(clone) && object.ReferenceCount() == 5, "existing references could not be retained");
+        Require(!held.Clone(clone) && object.ReferenceCount() == 5, "busy clone modified ownership");
+        generic.Reset();
+        Require(table.Close(first) == HandleError::Success && table.Close(first) == HandleError::InvalidHandle &&
+            table.Acquire(first, QueryRight, denied) == HandleError::InvalidHandle &&
+            table.Close(second) == HandleError::Success && table.Validate() &&
+            object.ReferenceCount() == 2 && object.Finalizations == 0, "close invalidated held references");
+        ObjectReference<LifecycleProbe> moved{static_cast<ObjectReference<LifecycleProbe>&&>(clone)};
+        Require(!clone && moved && object.ReferenceCount() == 2, "move changed reference count");
+        held.Reset();
+        moved.Reset();
+        moved.Reset();
+        Require(object.ReferenceCount() == 0 && object.Finalizations == 1 &&
+            object.LifecycleState() == ObjectState::Destroyed &&
+            !ObjectReference<LifecycleProbe>::Acquire(object, denied), "final strong release failed");
+
+        Handle a{}, b{};
+        Require(table.Install(close_all, QueryRight, a) == HandleError::Success &&
+            table.Install(close_all, QueryRight, b) == HandleError::Success && close_all.ReleaseOwner() &&
+            table.Close(a) == HandleError::Success && close_all.ReferenceCount() == 1 && table.Validate(),
+            "closing aliased handles failed");
+        close_all.Table = &table;
+        close_all.LastHandle = b;
+        Require(table.CloseAll() == HandleError::Success && close_all.Finalizations == 1 &&
+            table.Validate() && table.ActiveCount() == 0, "close-all with final handle failed");
+
+        using namespace Synchronization;
+        Event event{};
+        Semaphore semaphore{};
+        Mutex mutex{};
+        Timer timer{};
+        IPC::Port port{};
+        Require(event.Initialize(EventResetMode::Manual, true) == SynchronizationError::Success &&
+            semaphore.Initialize(1, 2) == SynchronizationError::Success &&
+            mutex.Initialize() == SynchronizationError::Success &&
+            timer.Initialize() == SynchronizationError::Success && port.Initialize() == IPC::PortError::Success,
+            "typed finalizer fixtures failed");
+        Require(event.ReleaseOwner() && !event.IsInitialized() && !event.IsSignaled() &&
+            semaphore.ReleaseOwner() && !semaphore.IsInitialized() && semaphore.Count() == 0 &&
+            mutex.ReleaseOwner() && !mutex.IsInitialized() &&
+            timer.ReleaseOwner() && !timer.IsInitialized() &&
+            port.ReleaseOwner() && !port.IsInitialized(), "typed object finalization failed");
+        Require(event.Initialize(EventResetMode::Manual) != SynchronizationError::Success &&
+            port.Initialize() != IPC::PortError::Success, "destroyed identity was resurrected");
+        Diagnostics::Write("[zOS/Object] Owner release, closing, and final destruction verified.\n");
     }
 
     void VerifyFoundation(Processes::Process& subject) noexcept {
@@ -119,6 +224,7 @@ namespace Zos::Kernel::Objects::SelfTest {
         Diagnostics::Write("[zOS/Handle] Rights and type validation verified.\n");
         Diagnostics::Write("[zOS/Handle] Stale generation rejection verified.\n");
         Diagnostics::Write("[zOS/Handle] Reference lifetime verified.\n");
+        VerifyLifecycle();
         Diagnostics::Write("[zOS/Object] Kernel object foundation verified.\n");
     }
 }

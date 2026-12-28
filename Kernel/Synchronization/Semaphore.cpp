@@ -1,6 +1,7 @@
 #include <Kernel/Synchronization/Semaphore.hpp>
 
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
+#include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Scheduling/Scheduler.hpp>
 
 namespace Zos::Kernel::Synchronization {
@@ -9,7 +10,14 @@ namespace Zos::Kernel::Synchronization {
         if (maximum_count == 0 || initial_count > maximum_count)
             return SynchronizationError::InvalidState;
 
-        if (!InitializeObject(ObjectKind))
+        if (!InitializeObject(ObjectKind, [](Objects::Object& base) noexcept {
+            auto& object = static_cast<Semaphore&>(base);
+            if (!object.m_Waiters.IsEmpty() || !object.m_Waiters.Validate())
+                Diagnostics::Fatal("Semaphore", "final destruction with live subsystem links");
+            object.m_Count = 0;
+            object.m_MaximumCount = 0;
+            object.m_Initialized = false;
+        }))
             return SynchronizationError::InvalidState;
 
         m_Count = initial_count;
@@ -22,6 +30,8 @@ namespace Zos::Kernel::Synchronization {
         if (!m_Initialized) return SynchronizationError::NotInitialized;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        Objects::ObjectReference<Objects::Object> operation{};
+        if (!Pin(operation)) return SynchronizationError::InvalidState;
 
         if (m_Count != 0) {
             --m_Count;

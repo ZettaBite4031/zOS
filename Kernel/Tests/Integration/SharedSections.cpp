@@ -187,6 +187,11 @@ namespace Zos::Kernel::Tests::Integration::SharedSections {
         if (g_Fixture.Consumer.ProcessObject().Mappings().MapSection(g_Fixture.Scratch, 0, 1, read_write, scratch_view) != UserMappingError::Success)
             Diagnostics::Fatal("Section", "failed to create consumer scratch view");
 
+        if (!g_Fixture.Shared.ReleaseOwner() || !g_Fixture.Scratch.ReleaseOwner() ||
+            g_Fixture.Shared.LifecycleState() != Objects::ObjectState::Closing ||
+            g_Fixture.Scratch.ReferenceCount() != 1 || !g_Fixture.Scratch.Validate())
+            Diagnostics::Fatal("Section", "section did not retain backing after owner release");
+
         Diagnostics::Write("[zOS/Section] Page-backed section foundation verified.\n");
         Diagnostics::Write("[zOS/Memory] Dynamic user mapping arena verified.\n");
 
@@ -220,10 +225,14 @@ namespace Zos::Kernel::Tests::Integration::SharedSections {
         WaitForTermination(runtime, g_Fixture.ProtectionProbe);
         VerifyExited(g_Fixture.ProtectionProbe, *protection, ProtectionPid, true);
 
-        if (g_Fixture.Shared.MappingCount() != 0 || g_Fixture.Scratch.MappingCount() != 0 || g_Fixture.Shared.ReferenceCount() != 1 ||
-            g_Fixture.Scratch.ReferenceCount() != 1 || !g_Fixture.Shared.Validate() || !g_Fixture.Scratch.Validate())
+        if (g_Fixture.Shared.MappingCount() != 0 || g_Fixture.Scratch.MappingCount() != 0 || g_Fixture.Shared.ReferenceCount() != 0 ||
+            g_Fixture.Scratch.ReferenceCount() != 0 || g_Fixture.Shared.IsInitialized() || g_Fixture.Scratch.IsInitialized() ||
+            g_Fixture.Shared.LifecycleState() != Objects::ObjectState::Destroyed ||
+            g_Fixture.Scratch.LifecycleState() != Objects::ObjectState::Destroyed ||
+            !g_Fixture.Shared.Page(0).IsNull() || !g_Fixture.Scratch.Page(0).IsNull())
             Diagnostics::Fatal("Section", "section references or mappings leaked after process exit");
 
+        Diagnostics::Write("[zOS/Section] Final view and handle release reclaimed backing.\n");
         Diagnostics::Write("[zOS/Memory] Section view protection verified.\n");
         Diagnostics::Write("[zOS/Memory] Process view cleanup verified.\n");
         Diagnostics::Write("[zOS/Section] Shared sections and mapped memory verified.\n");

@@ -59,6 +59,9 @@ namespace Zos::Kernel::Memory {
         void AddMapping() noexcept;
         [[nodiscard]] bool RemoveMapping() noexcept;
 
+        void DestroyBacking() noexcept;
+        PhysicalMemoryManager* m_Physical{};
+        KernelHeap* m_Heap{};
         PhysicalAllocation* m_Pages{};
         Uint64 m_PageCount{};
         Uint64 m_MappingCount{};

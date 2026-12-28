@@ -1,12 +1,19 @@
 #include <Kernel/Synchronization/Event.hpp>
 
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
+#include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Scheduling/Scheduler.hpp>
 
 namespace Zos::Kernel::Synchronization {
     SynchronizationError Event::Initialize(EventResetMode mode, bool initially_signaled) noexcept {
         if (m_Initialized) return SynchronizationError::AlreadyInitialized;
-        if (!InitializeObject(ObjectKind)) return SynchronizationError::InvalidState;
+        if (!InitializeObject(ObjectKind, [](Objects::Object& base) noexcept {
+            auto& object = static_cast<Event&>(base);
+            if (!object.m_Waiters.IsEmpty() || !object.m_Waiters.Validate())
+                Diagnostics::Fatal("Event", "final destruction with live subsystem links");
+            object.m_Signaled = false;
+            object.m_Initialized = false;
+        })) return SynchronizationError::InvalidState;
 
         m_Mode = mode;
         m_Signaled = initially_signaled;
@@ -18,6 +25,8 @@ namespace Zos::Kernel::Synchronization {
         if (!m_Initialized) return SynchronizationError::NotInitialized;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        Objects::ObjectReference<Objects::Object> operation{};
+        if (!Pin(operation)) return SynchronizationError::InvalidState;
 
         if (m_Signaled) {
             if (m_Mode == EventResetMode::Automatic) m_Signaled = false;

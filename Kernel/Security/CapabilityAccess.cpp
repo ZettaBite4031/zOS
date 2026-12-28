@@ -14,7 +14,7 @@ namespace Zos::Kernel::Security {
     Objects::HandleError CapabilityAccess::Open(Processes::Process& subject, Objects::Object& object, Objects::AccessMask requested, Objects::Handle& output) noexcept {
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
-        if (!subject.IsInitialized() || subject.State() != Processes::ProcessState::Active || !object.IsObjectInitialized())
+        if (!subject.IsInitialized() || subject.State() != Processes::ProcessState::Active || !object.CanPublish())
             return Objects::HandleError::InvalidObject;
 
         if (output.IsValid())

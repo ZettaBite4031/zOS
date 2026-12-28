@@ -616,6 +616,7 @@ namespace Zos::Kernel::Memory {
         RetireBootstrapMetadata(memory);
 
         SelfTest::VerifyPermanentMemory(memory);
+        SelfTest::VerifySectionLifecycle(memory);
 
         Diagnostics::Write("[zOS/Startup] Bootstrap memory infrastructure complete.\n");
     }

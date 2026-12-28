@@ -106,9 +106,12 @@ class SmokeVerdictTests(unittest.TestCase):
         self.assertTrue(outcome.missing)
         self.assertIn("missing milestones", outcome.reason)
 
-    def test_runtime_requires_iv_c_evidence(self):
+    def test_runtime_requires_lifecycle_and_scheduler_evidence(self):
         for profile, iommu in (("Full", True), ("Full", False), ("Core", False)):
             for missing in (
+                "[zOS/Object] Owner release, closing, and final destruction verified.",
+                "[zOS/Object] Mutex ownership and armed timer references drained.",
+                "[zOS/Section] Final release returned physical pages and heap metadata.",
                 "[zOS/Scheduler] Dedicated idle context initialized.",
                 "[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.",
                 "[zOS/Runtime] Bootstrap retired; IRQ-submitted supervision slept and woke repeatedly.",

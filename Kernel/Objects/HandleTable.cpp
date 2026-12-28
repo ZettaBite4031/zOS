@@ -1,4 +1,5 @@
 #include <Kernel/Objects/HandleTable.hpp>
+#include <Kernel/Diagnostics/Diagnostics.hpp>
 
 namespace Zos::Kernel::Objects {
     HandleError HandleTable::Initialize() noexcept {
@@ -19,7 +20,7 @@ namespace Zos::Kernel::Objects {
 
         if (!m_Initialized) return HandleError::NotInitialized;
         if (output.IsValid()) return HandleError::OutputBusy;
-        if (!object.IsObjectInitialized()) return HandleError::InvalidObject;
+        if (!object.CanPublish()) return HandleError::InvalidObject;
         if (rights == NoAccess || (rights & ~object.ValidRights()) != 0) return HandleError::InvalidRights;
 
         for (Uint32 slot = 0; slot < Capacity; ++slot) {
@@ -29,6 +30,7 @@ namespace Zos::Kernel::Objects {
                 return HandleError::ReferenceOverflow;
 
             object.m_SecurityPolicyInstalled = true;
+            object.m_State = ObjectState::Published;
             entry.ObjectPointer = &object;
             entry.Rights = rights;
             entry.Occupied = true;
@@ -56,12 +58,9 @@ namespace Zos::Kernel::Objects {
 
         Object* object = entry->ObjectPointer;
 
-        /*
-         * Release first so a failed reference transition leaves the handle
-         * table unchanged rather than half-closing the entry.
-         */
-        if (!object->ReleaseReference())
-            return HandleError::InvalidObject;
+        // Validate before mutation; withdraw the capability before dropping
+        // its reference, because the final release can invoke a finalizer.
+        if (!object->CanReleaseReference()) return HandleError::InvalidObject;
 
         entry->ObjectPointer = nullptr;
         entry->Rights = NoAccess;
@@ -69,6 +68,7 @@ namespace Zos::Kernel::Objects {
         AdvanceGeneration(*entry);
 
         --m_ActiveCount;
+        object->DropReference();
         return HandleError::Success;
     }
 
@@ -82,16 +82,16 @@ namespace Zos::Kernel::Objects {
             if (!entry.Occupied) continue;
 
             Object* object = entry.ObjectPointer;
-            if (object == nullptr || !object->ReleaseReference())
-                return HandleError::InvalidObject;
+            if (object == nullptr || !object->CanReleaseReference())
+                Diagnostics::Fatal("Handle", "validated table lost its reference");
 
             entry.ObjectPointer = nullptr;
             entry.Rights = NoAccess;
             entry.Occupied = false;
             AdvanceGeneration(entry);
+            --m_ActiveCount;
+            object->DropReference();
         }
-
-        m_ActiveCount = 0;
         return HandleError::Success;
     }
 
@@ -112,7 +112,7 @@ namespace Zos::Kernel::Objects {
         if (!GrantsAccess(entry->Rights, required_rights))
             return HandleError::AccessDenied;
 
-        if (!entry->ObjectPointer->AddReference())
+        if (!entry->ObjectPointer->AddReference(true))
             return HandleError::ReferenceOverflow;
 
         output.Adopt(*entry->ObjectPointer);
@@ -164,8 +164,13 @@ namespace Zos::Kernel::Objects {
 
             ++occupied;
             if (entry.Generation == 0 || entry.ObjectPointer == nullptr || !entry.ObjectPointer->IsObjectInitialized() ||
-                entry.ObjectPointer->ReferenceCount() <= 1 || entry.Rights == NoAccess ||
+                !entry.ObjectPointer->CanReleaseReference() || entry.Rights == NoAccess ||
                 (entry.Rights & ~entry.ObjectPointer->ValidRights()) != 0)
+                return false;
+            Uint64 local_references{};
+            for (const auto& alias : m_Entries)
+                if (alias.Occupied && alias.ObjectPointer == entry.ObjectPointer) ++local_references;
+            if (entry.ObjectPointer->ReferenceCount() < local_references + (entry.ObjectPointer->HasOwner() ? 1u : 0u))
                 return false;
         }
 

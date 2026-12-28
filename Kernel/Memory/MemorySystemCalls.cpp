@@ -41,7 +41,7 @@ namespace Zos::Kernel::Memory::SystemCalls {
             return ABI::InvalidMappingAddress;
 
         VirtualAddress base{};
-        const UserMappingError mapping_error = context.CurrentProcess.Mappings().MapSection(*section, section_page_offset, page_count, protection, base);
+        const UserMappingError mapping_error = context.CurrentProcess.Mappings().MapSection(section, section_page_offset, page_count, protection, base);
         return mapping_error == UserMappingError::Success ? base.Value() : ABI::InvalidMappingAddress;
     }
 

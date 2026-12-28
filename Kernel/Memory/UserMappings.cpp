@@ -1,5 +1,6 @@
 #include <Kernel/Memory/UserMappings.hpp>
 
+#include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Memory/Layout.hpp>
 #include <Kernel/Runtime/New.hpp>
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
@@ -124,6 +125,14 @@ namespace Zos::Kernel::Memory {
     }
 
     UserMappingError UserMappings::MapSection(Section& section, Uint64 section_page_offset, Uint64 page_count, PageAccess protection, VirtualAddress& output) noexcept {
+        Objects::ObjectReference<Section> reference{};
+        if (!Objects::ObjectReference<Section>::Acquire(section, reference)) return UserMappingError::ReferenceFailed;
+        return MapSection(reference, section_page_offset, page_count, protection, output);
+    }
+
+    UserMappingError UserMappings::MapSection(Objects::ObjectReference<Section>& reference, Uint64 section_page_offset, Uint64 page_count, PageAccess protection, VirtualAddress& output) noexcept {
+        if (!reference) return UserMappingError::ReferenceFailed;
+        Section& section = *reference;
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
         if (!m_Initialized || m_PageMap == nullptr || m_Heap == nullptr)
@@ -148,7 +157,7 @@ namespace Zos::Kernel::Memory {
         if (view == nullptr)
             return UserMappingError::MetadataAllocationFailed;
 
-        if (!Objects::ObjectReference<Section>::Acquire(section, view->SectionReference)) {
+        if (!reference.Clone(view->SectionReference)) {
             (void)FreeView(*view);
             return UserMappingError::ReferenceFailed;
         }
@@ -181,6 +190,9 @@ namespace Zos::Kernel::Memory {
             if (m_Addresses.Release(view->Reservation) != VirtualAllocationError::Success)
                 rollback_success = false;
 
+            // Do not drop the backing reference if an installed PTE could
+            // still point at it. This invariant failure cannot be recovered.
+            if (!rollback_success) Diagnostics::Fatal("Section", "failed to roll back live mapping");
             view->SectionReference.Reset();
             if (!FreeView(*view)) rollback_success = false;
 

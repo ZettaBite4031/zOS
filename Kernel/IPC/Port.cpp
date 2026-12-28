@@ -2,13 +2,21 @@
 #include <Kernel/Processes/Process.hpp>
 
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
+#include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Scheduling/Scheduler.hpp>
 #include <Kernel/Scheduling/Thread.hpp>
 
 namespace Zos::Kernel::IPC {
     PortError Port::Initialize() noexcept {
         if (m_Initialized) return PortError::AlreadyInitialized;
-        if (!InitializeObject(ObjectKind)) return PortError::ObjectInitializationFailed;
+        if (!InitializeObject(ObjectKind, [](Objects::Object& base) noexcept {
+            auto& object = static_cast<Port&>(base);
+            if (!object.m_Receivers.IsEmpty() || !object.m_Receivers.Validate())
+                Diagnostics::Fatal("Port", "final destruction with live subsystem links");
+            for (auto& message : object.m_Messages) message = {};
+            object.m_Head = object.m_Tail = object.m_Count = 0;
+            object.m_Initialized = false;
+        })) return PortError::ObjectInitializationFailed;
 
         m_Head = 0;
         m_Tail = 0;
@@ -67,6 +75,8 @@ namespace Zos::Kernel::IPC {
         if (!m_Initialized) return PortError::NotInitialized;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        Objects::ObjectReference<Objects::Object> operation{};
+        if (!Pin(operation)) return PortError::NotInitialized;
 
         while (m_Count == 0) {
             const Synchronization::SynchronizationError wait_error = m_Receivers.BlockCurrent(scheduler);

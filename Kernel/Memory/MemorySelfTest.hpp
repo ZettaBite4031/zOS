@@ -8,5 +8,6 @@ namespace Zos::Kernel::Memory::SelfTest {
     void VerifyBootMemoryReclamation(State& memory) noexcept;
     void VerifyKernelHeap(State& memory) noexcept;
     void VerifyCxxAllocation(State& memory) noexcept;
+    void VerifySectionLifecycle(State& memory) noexcept;
     void VerifyPermanentMemory(State& memory) noexcept;
 }

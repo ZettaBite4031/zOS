@@ -20,6 +20,10 @@ namespace Zos::Kernel::Objects {
         Driver,
     };
 
+    enum class ObjectState : Uint8 {
+        Uninitialized, Owned, Published, Closing, Destroying, Destroyed,
+    };
+
     class HandleTable;
 
     template<typename T>
@@ -32,17 +36,35 @@ namespace Zos::Kernel::Objects {
         Object(const Object&) = delete;
         Object& operator=(const Object&) = delete;
 
-        [[nodiscard]] bool IsObjectInitialized() const noexcept { return m_ObjectInitialized; }
+        [[nodiscard]] bool IsObjectInitialized() const noexcept { return m_State == ObjectState::Owned || m_State == ObjectState::Published || m_State == ObjectState::Closing; }
         [[nodiscard]] ObjectType Type() const noexcept { return m_Type; }
         [[nodiscard]] ObjectId Id() const noexcept { return m_ObjectId; }
         [[nodiscard]] Uint64 ReferenceCount() const noexcept { return m_ReferenceCount; }
+
+        [[nodiscard]] ObjectState LifecycleState() const noexcept { return m_State; }
+        [[nodiscard]] bool CanPublish() const noexcept {
+            return m_State == ObjectState::Owned || m_State == ObjectState::Published;
+        }
+        [[nodiscard]] bool HasOwner() const noexcept { return CanPublish(); }
+        // Only the storage/subsystem owner may call this. No new raw or
+        // handle publication after success; existing strong references drain.
+        [[nodiscard]] bool ReleaseOwner() noexcept;
 
         [[nodiscard]] AccessMask ValidRights() const noexcept;
         [[nodiscard]] const Security::SecurityDescriptor& SecurityPolicy() const noexcept { return m_SecurityPolicy; }
         [[nodiscard]] bool SetSecurityPolicy(const Security::SecurityDescriptor& policy) noexcept;
 
     protected:
-        [[nodiscard]] bool InitializeObject(ObjectType type) noexcept;
+        // Without a finalizer the owner is intentionally permanent.
+        // Finalizers run once, IF clear, must not block, free object storage,
+        // or re-enter the object's public operations.
+        using Finalizer = void(*)(Object&) noexcept;
+        [[nodiscard]] bool InitializeObject(ObjectType type, Finalizer finalizer = nullptr) noexcept;
+        // Internal references may be acquired from an already-live operation,
+        // including an existing handle to a closing object.
+        [[nodiscard]] bool RetainReference() noexcept { return AddReference(true); }
+        void DropReference() noexcept;
+        [[nodiscard]] bool Pin(ObjectReference<Object>& output) noexcept;
 
     private:
         friend class HandleTable;
@@ -50,15 +72,18 @@ namespace Zos::Kernel::Objects {
         template<typename T>
         friend class ObjectReference;
 
-        [[nodiscard]] bool AddReference() noexcept;
+        [[nodiscard]] bool AddReference(bool existing = false) noexcept;
+        [[nodiscard]] bool CanReleaseReference() const noexcept;
         [[nodiscard]] bool ReleaseReference() noexcept;
+        void Finalize() noexcept;
 
         ObjectId m_ObjectId{};
         Uint64 m_ReferenceCount{};
         ObjectType m_Type{ ObjectType::Invalid };
         Security::SecurityDescriptor m_SecurityPolicy{};
         bool m_SecurityPolicyInstalled{};
-        bool m_ObjectInitialized{};
+        ObjectState m_State{ ObjectState::Uninitialized };
+        Finalizer m_Finalizer{};
     };
 
     template<typename T>
@@ -74,6 +99,14 @@ namespace Zos::Kernel::Objects {
             Object& base = static_cast<Object&>(object);
             if (!base.AddReference()) return false;
             output.m_Object = &object;
+            return true;
+        }
+
+        // Duplicate a held reference rather than republishing a raw pointer.
+        [[nodiscard]] bool Clone(ObjectReference& output) const noexcept {
+            if (m_Object == nullptr || output.m_Object != nullptr) return false;
+            if (!static_cast<Object&>(*m_Object).AddReference(true)) return false;
+            output.m_Object = m_Object;
             return true;
         }
 
@@ -113,12 +146,14 @@ namespace Zos::Kernel::Objects {
             if (m_Object == nullptr)
                 return;
 
-            (void)m_Object->ReleaseReference();
+            T* object = m_Object;
             m_Object = nullptr;
+            static_cast<Object&>(*object).DropReference();
         }
 
     private:
         friend class HandleTable;
+        friend class Object;
 
         void Adopt(T& object) noexcept {
             m_Object = &object;

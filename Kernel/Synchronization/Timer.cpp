@@ -10,7 +10,14 @@ namespace Zos::Kernel::Synchronization {
 
     SynchronizationError Timer::Initialize() noexcept {
         if (m_Initialized) return SynchronizationError::AlreadyInitialized;
-        if (!InitializeObject(ObjectKind)) return SynchronizationError::InvalidState;
+        if (!InitializeObject(ObjectKind, [](Objects::Object& base) noexcept {
+            auto& object = static_cast<Timer&>(base);
+            if (!object.m_Waiters.IsEmpty() || !object.m_Waiters.Validate() || object.m_Armed || object.m_ArmedNext != nullptr)
+                Diagnostics::Fatal("Timer", "final destruction with live subsystem links");
+            object.m_Signaled = false;
+            object.m_DeadlineNanoseconds = 0;
+            object.m_Initialized = false;
+        })) return SynchronizationError::InvalidState;
 
         m_Initialized = true;
         return SynchronizationError::Success;
@@ -20,6 +27,8 @@ namespace Zos::Kernel::Synchronization {
         if (!m_Initialized) return SynchronizationError::NotInitialized;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        Objects::ObjectReference<Objects::Object> operation{};
+        if (!Pin(operation)) return SynchronizationError::InvalidState;
 
         if (m_Signaled) return SynchronizationError::Success;
 
@@ -37,8 +46,11 @@ namespace Zos::Kernel::Synchronization {
         if (duration_nanoseconds > MaximumValue - now)
             return SynchronizationError::LimitExceeded;
 
-        if (m_Armed && !RemoveFromArmedList())
-            return SynchronizationError::QueueCorrupted;
+        if (m_Armed) {
+            if (!RemoveFromArmedList()) return SynchronizationError::QueueCorrupted;
+        } else if (!RetainReference()) {
+            return SynchronizationError::LimitExceeded;
+        }
 
         m_DeadlineNanoseconds = now + duration_nanoseconds;
 
@@ -54,13 +66,15 @@ namespace Zos::Kernel::Synchronization {
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
-        if (m_Armed && !RemoveFromArmedList())
+        const bool was_armed = m_Armed;
+        if (was_armed && !RemoveFromArmedList())
             return SynchronizationError::QueueCorrupted;
 
         m_Armed = false;
         m_Signaled = false;
         m_DeadlineNanoseconds = 0;
         m_ArmedNext = nullptr;
+        if (was_armed) DropReference();
 
         return SynchronizationError::Success;
     }
@@ -113,6 +127,7 @@ namespace Zos::Kernel::Synchronization {
             const SynchronizationError wake_error = timer->m_Waiters.WakeAll(scheduler, woken);
             if (wake_error != SynchronizationError::Success)
                 Diagnostics::Fatal("Timer", "waitable timer failed to wake its waiters");
+            timer->DropReference();
         }
     }
 
