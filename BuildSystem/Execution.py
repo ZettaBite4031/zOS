@@ -8,15 +8,16 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from Toolchain import Toolchain
 
-def CreateQemuCommand(repo_root: Path, toolchain: Toolchain, config: str, arch: str, *, debug: bool = False, gdb_port: int = 1234, tests: str = "Full", iommu: bool = True) -> list[str]:
+def CreateQemuCommand(repo_root: Path, toolchain: Toolchain, config: str, arch: str, *, debug: bool = False, gdb_port: int = 1234, tests: str = "Full", iommu: bool = True,
+                      variables_path: Path | None = None, esp_directory: Path | None = None) -> list[str]:
     if tests not in {"Full", "Core"}:
         raise ValueError("Tests must be Full or Core.")
     output_directory = repo_root / "Output" / config / arch
     if tests == "Core":
         output_directory /= "Core"
 
-    esp_directory = output_directory / "ESP"
-    variables_path = output_directory / "Firmware" / "OVMF_VARS.fd"
+    esp_directory = esp_directory if esp_directory is not None else output_directory / "ESP"
+    variables_path = variables_path if variables_path is not None else output_directory / "Firmware" / "OVMF_VARS.fd"
 
     processor = ("host,migratable=no,+invtsc" if toolchain.QemuAccelerator == "kvm" else "max")
 

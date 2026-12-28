@@ -18,11 +18,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up the pinned toolchain
+        shell: bash
         run: |
           mkdir -p Output
           ./Tools/SetupDevEnv.sh 2>&1 | tee Output/Setup.log
       - name: Verify host contracts and both boot profiles
-        run: python3 Tools/Verify.py --configuration ${{ matrix.configuration }} --tests Full Core --timeout 45 --cxx .zos/Toolchain/bin/clang++ 2>&1 | tee Output/Verification.log
+        run: python3 Tools/Verify.py --configuration ${{ matrix.configuration }} --tests Full Core --timeout 45 --cxx .zos/Toolchain/bin/clang++ --plain
       - name: Retain diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -30,6 +31,5 @@ jobs:
           name: verification-${{ matrix.configuration }}
           path: |
             Output/Setup.log
-            Output/Verification.log
-            Output/**/Smoke/Boot.log
+            Output/Verification/**
           if-no-files-found: ignore

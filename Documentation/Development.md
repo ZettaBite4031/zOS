@@ -50,11 +50,10 @@ Verification/*.stamp
 ESP/EFI/BOOT/BOOTX64.EFI
 ESP/zOS/Kernel.elf
 Firmware/OVMF_VARS.fd
-Smoke/Boot.log
 Debug/Qemu.log
 ```
 
-Firmware stores are prepared on run/debug/smoke. `Debug/Qemu.log` is produced by the debugger workflow; `Smoke/Boot.log` retains the complete headless transcript. `.zos/`, output files, SCons signatures, Python caches, and editor-local files are not repository source.
+Firmware stores are prepared on run/debug/smoke. `Debug/Qemu.log` is produced by the debugger workflow; verification creates a unique run directory under `Output/Verification/` for the complete headless transcript and other logs. `.zos/`, output files, SCons signatures, Python caches, and editor-local files are not repository source.
 
 ## Acceptance workflow
 
@@ -76,7 +75,30 @@ python3 Tools/SmokeTest.py --configuration Debug --tests Full --timeout 30
 python3 Tools/SmokeTest.py --configuration Release --tests Core --timeout 30
 ```
 
-Smoke builds the matching profile unless `--skip-build` is given. Success requires all selected milestones, no fatal diagnostic, and a guest that remains alive through the finite deadline. Any unexpected QEMU exit, including exit status zero, fails because no normal shutdown protocol currently exists. The test terminates its emulator process group at the deadline and keeps the full log; terminal output is only a tail.
+Smoke builds the matching profile unless `--skip-build` is given. The runner reads output continuously. Success requires every selected milestone, the permanent runtime marker, no fatal diagnostic, and a live guest through a short observation period. Missing milestones at runtime entry, unexpected exits (including status zero), fatal diagnostics and boot deadline expiration fail. Intentional termination is distinguished from a guest exit; output is drained through shutdown. `--timeout` bounds boot completion, `--settle` defaults to two seconds of post-boot observation, and `--task-timeout` bounds each host command/build independently.
+
+### Verification modes
+
+```bash
+python3 Tools/Verify.py --mode Smoke --configuration Debug --tests Full
+python3 Tools/Verify.py --mode Acceptance --tests Full Core --jobs 2
+python3 Tools/Verify.py --mode Stress --configuration Debug --tests Full --iterations 20
+python3 Tools/Verify.py --mode Soak --duration 600
+python3 Tools/Verify.py --mode All --jobs 2
+```
+
+Acceptance remains the default, with Debug/Release and Full selected unless overridden. All defaults to both configurations and both profiles; Smoke, Stress and Soak default to Debug/Full. Smoke tests one default DMA mode per profile; other modes test both Full DMA modes. Core always uses untranslated DMA. `--iommu translated` or `--iommu untranslated` selects a specific Full DMA mode. The standalone SmokeTest entry point retains its existing configuration, profile, timeout, log, skip-build and without-iommu options.
+
+Stress repeats the selected boot integration suite (`--iterations`, default 20 per scenario); it does not yet inject additional runtime workloads. Soak extends runtime observation (`--duration`, default 600 seconds per scenario), which currently exercises mostly idle service supervision; this is not proof of active I/O stability. All runs host checks, image verification, acceptance, repeated boots and soak in dependency order, building each configuration/profile once. Independent tasks continue by default in All; other modes stop at the first failure unless `--keep-going` is selected. `--no-keep-going` makes All fail fast. Failed prerequisites skip dependent tasks, and no skipped or incomplete run is reported as passing.
+
+Each boot attempt owns a temporary writable ESP copy and a fresh OVMF variables store. Normal interactive run/debug firmware stores remain unchanged. Boot attempts are sequential; build parallelism is selected by `--jobs`. `--skip-environment-check` records tool versions without validating the pins.
+
+### Verification logs
+
+Every invocation of Verify or SmokeTest creates a collision-safe timestamped directory under `Output/Verification/` (or `--log-dir`). Latest.txt identifies the newest run. Each run retains Summary.txt, Results.json, Verification.log, and separate Host/, Builds/, Boots/, Stress/ and Soak/ transcripts as applicable. Output is streamed to disk, untruncated, and the JSON report is updated as tasks start and finish. An explicit standalone `--log` additionally mirrors the boot transcript to that path. Individual low-level host test scripts remain usable independently; run them through Verify to retain a complete verification report.
+
+The terminal uses Source Atlas typography and color roles. `--plain` disables cursor rendering and color; redirected output automatically uses sequential lines, `--no-color` disables color, and `--verbose` displays subprocess output. NO_COLOR and TERM=dumb are respected in automatic mode.
+
 
 Format verification establishes EFI/ELF target/subsystem and required entry symbols. It does not execute the guest. Full kernel regressions additionally cover allocators and preemption pressure, section bounds/quotas and permissions, safe handle generation retirement, typed/rights checks, blocking/wake behavior, normal/faulting mutex owner death and late waiters, native IPC/services, hostile identity/buffer/capability probes, legacy FP isolation, and fault containment.
 

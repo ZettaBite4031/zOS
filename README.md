@@ -140,7 +140,7 @@ python3 Tools/SmokeTest.py --configuration Release
 ./Build.py clean
 ```
 
-Outputs live under `Output/<Configuration>/AMD64/`. The smoke test builds the selected configuration/profile, starts QEMU headlessly, retains the complete boot log, and requires the selected milestones with no fatal diagnostic. Unexpected emulator exits fail; a healthy guest remains running until the deadline. Run `python3 Tools/Verify.py --tests Full Core` for host checks and both Debug/Release profiles. The default full suite includes the Era III security and cleanup regressions.
+Outputs live under `Output/<Configuration>/AMD64/`. The smoke test builds the selected configuration/profile, starts QEMU headlessly, retains the complete boot log, and requires the selected milestones with no fatal diagnostic. Unexpected emulator exits fail; the boot deadline is a failure limit. Successful boots terminate after all milestones and a short runtime observation. Each verification run retains its logs and results under `Output/Verification/`. Run `python3 Tools/Verify.py --tests Full Core` for host checks and both Debug/Release profiles. The default full suite includes the Era III security and cleanup regressions.
 
 See [Development](Documentation/Development.md).
 

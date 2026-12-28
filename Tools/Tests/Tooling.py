@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import importlib.util
+import io
+import json
+import os
+import time
 from pathlib import Path
 import sys
 import types
@@ -11,6 +15,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "BuildSystem"))
+sys.path.insert(0, str(ROOT / "Tools"))
 from Toolchain import Toolchain, LLVM_VERSION, SCONS_VERSION
 
 
@@ -22,7 +27,15 @@ def load(name, path):
     return module
 
 
-Smoke = load("zos_smoke_test", ROOT / "Tools/SmokeTest.py")
+import Verify
+import SmokeTest
+from Verification.Boot import BootMonitor, COMPLETION, boot_command, required_markers
+from Verification.Model import Boot, Outcome, Status, Task
+from Verification.Plans import make_plan
+from Verification.Reports import Reports
+from Verification.Runner import Lines, run_process
+from Verification.Console import Console
+from Terminal import columns, fit
 
 
 class BuildEnvironment(dict):
@@ -56,51 +69,255 @@ with patch.dict(sys.modules, {"SCons": types.ModuleType("SCons"), "SCons.Script"
 
 
 class SmokeVerdictTests(unittest.TestCase):
-    def test_deadline_with_all_milestones_passes(self):
-        self.assertEqual(Smoke.EvaluateBoot("\n".join(Smoke.REQUIRED), None), ())
+    def transcript(self, profile="Full", iommu=True):
+        markers = required_markers(profile, iommu)
+        return "\n".join(marker + "9" if marker.endswith("Devices: ") else marker
+                         for marker in markers if marker != COMPLETION) + "\n" + COMPLETION + "\n"
 
-    def test_every_unexpected_exit_fails_after_milestones(self):
+    def child(self, script, *, boot=Boot("Debug", "Full", True, 0.08), timeout=1.0):
+        command = (sys.executable, "-u", "-c", script)
+        task = Task("test", "Boots", "test", "test.log", boot=boot)
+        content = bytearray()
+        lines = []
+        outcome = run_process(task, command, ROOT, timeout, content.extend, lines.append, lambda *_: None)
+        return outcome, bytes(content), lines
+
+    def test_profiles_require_distinct_milestones(self):
+        for profile, iommu in (("Full", True), ("Full", False), ("Core", False)):
+            with self.subTest(profile=profile, iommu=iommu):
+                monitor = BootMonitor(Boot("Debug", profile, iommu, 0))
+                for line in self.transcript(profile, iommu).splitlines():
+                    monitor.line(line, 1)
+                self.assertFalse(monitor.error)
+                self.assertEqual(monitor.missing, ())
+                self.assertEqual(monitor.completed_at, 1)
+                wrong = BootMonitor(Boot("Debug", profile, iommu, 0))
+                for line in self.transcript("Full", not iommu if profile == "Full" else True).splitlines():
+                    wrong.line(line, 1)
+                self.assertTrue(wrong.error)
+        # The handle-generation bootstrap test also executes in Core.
+        monitor = BootMonitor(Boot("Debug", "Core", False, 0))
+        monitor.line("[zOS/Handle] Exhausted generations retire safely.", 1)
+        self.assertFalse(monitor.error)
+
+    def test_completion_with_missing_milestones_fails(self):
+        outcome, _, _ = self.child(f"print({COMPLETION!r}, flush=True); import signal; signal.pause()")
+        self.assertEqual(outcome.status, Status.Failed)
+        self.assertTrue(outcome.missing)
+        self.assertIn("missing milestones", outcome.reason)
+
+    def test_completion_is_early_and_observation_is_separate(self):
+        start = time.monotonic()
+        outcome, content, _ = self.child(f"import signal; print({self.transcript()!r}, end='', flush=True); signal.pause()", timeout=3)
+        self.assertEqual(outcome.status, Status.Passed)
+        self.assertLess(time.monotonic() - start, 2)
+        self.assertIn(COMPLETION.encode(), content)
+        self.assertFalse(outcome.missing)
+        outcome, _, _ = self.child(f"import signal; print({self.transcript()!r}, end='', flush=True); signal.pause()",
+                                   boot=Boot("Debug", "Full", True, 0.35), timeout=0.25)
+        self.assertEqual(outcome.status, Status.Passed)
+
+    def test_unexpected_exit_even_after_completion(self):
         for code in (0, 23, -9):
             with self.subTest(code=code):
-                errors = Smoke.EvaluateBoot("\n".join(Smoke.REQUIRED), code)
-                self.assertTrue(any("exited unexpectedly" in error for error in errors))
+                exit_command = f"os._exit({code})" if code >= 0 else "os.kill(os.getpid(), 9)"
+                outcome, _, _ = self.child(f"import os; print({self.transcript()!r}, end='', flush=True); {exit_command}",
+                                           boot=Boot("Debug", "Full", True, 0.3))
+                self.assertEqual(outcome.status, Status.Failed)
+                self.assertEqual(outcome.return_code, code)
 
-    def test_fatal_and_missing_milestones_fail_at_deadline(self):
-        self.assertTrue(Smoke.EvaluateBoot("\n".join(Smoke.REQUIRED) + "\nFATAL: test", None))
-        self.assertTrue(Smoke.EvaluateBoot("", None))
+    def test_fatal_before_and_after_completion(self):
+        for prefix in ("", self.transcript()):
+            with self.subTest(completed=bool(prefix)):
+                outcome, content, _ = self.child(f"import signal,time; print({prefix!r}, end='', flush=True); time.sleep(0.05); print('[zOS/Test] FATAL: probe', flush=True); signal.pause()",
+                                                 boot=Boot("Debug", "Full", True, 0.3))
+                self.assertEqual(outcome.status, Status.Failed)
+                self.assertIn("FATAL:", outcome.reason)
+                self.assertIn(b"FATAL:", content)
 
-    def test_profiles_do_not_accept_each_others_transcripts(self):
-        core = "\n".join(Smoke.CORE_REQUIRED)
-        self.assertEqual(Smoke.EvaluateBoot(core, None, "Core"), ())
-        self.assertTrue(Smoke.EvaluateBoot(core, None, "Full"))
+    def test_fragmented_output_and_expected_user_fault(self):
+        script = (f"import os,time,signal; data={self.transcript().encode()!r}; "
+                  "print('[zOS/User] Fatal user fault contained.', flush=True); "
+                  "os.write(1,data[:21]); time.sleep(.03); os.write(1,data[21:]); signal.pause()")
+        outcome, content, lines = self.child(script)
+        self.assertEqual(outcome.status, Status.Passed)
+        self.assertIn(COMPLETION, lines)
+        self.assertIn(self.transcript().encode(), content)
 
-    def test_dma_modes_require_distinct_milestones(self):
-        translated = "\n".join(Smoke.REQUIRED)
-        untranslated = "\n".join(marker for marker in Smoke.REQUIRED
-                                 if not marker.startswith(("[zOS/Step31C]", "[zOS/IOMMU] VT-d translation active")))
-        untranslated += "\n[zOS/IOMMU] DMAR absent; untranslated fixture DMA only."
-        self.assertEqual(Smoke.EvaluateBoot(translated, None, "Full", True), ())
-        self.assertEqual(Smoke.EvaluateBoot(untranslated, None, "Full", False), ())
-        self.assertTrue(Smoke.EvaluateBoot(translated, None, "Full", False))
-        self.assertTrue(Smoke.EvaluateBoot(untranslated, None, "Full", True))
+    def test_timeout_is_a_failure_and_child_is_reaped(self):
+        outcome, content, _ = self.child("import os,signal; print(os.getpid(),flush=True); signal.pause()", timeout=0.15)
+        self.assertEqual(outcome.status, Status.Timeout)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(content.splitlines()[0]), 0)
+
+    def test_shutdown_collects_final_output_and_fails_on_fatal(self):
+        for message, status in (("shutdown log", Status.Passed), ("[zOS/Test] FATAL: late", Status.Failed)):
+            script = (f"import signal,sys; signal.signal(signal.SIGTERM, lambda *_: (print({message!r},flush=True),sys.exit(0))); "
+                      f"print({self.transcript()!r}, end='',flush=True); signal.pause()")
+            outcome, content, _ = self.child(script)
+            self.assertEqual(outcome.status, status)
+            self.assertIn(message.encode(), content)
+
+    def test_host_tasks_preserve_child_exit_and_final_partial_line(self):
+        outcome, content, lines = self.child("import sys; sys.stdout.write('partial'); sys.stdout.flush(); sys.exit(23)", boot=None)
+        self.assertEqual(outcome.status, Status.Failed)
+        self.assertEqual(outcome.return_code, 23)
+        self.assertEqual(content, b"partial")
+        self.assertEqual(lines, ["partial"])
+
+    def test_continuous_output_cannot_starve_deadline(self):
+        outcome, _, _ = self.child("import time\nwhile True:\n print(123,flush=True)\n time.sleep(.001)", timeout=0.5)
+        self.assertEqual(outcome.status, Status.Timeout)
+
+    def test_overlong_line_cannot_fabricate_completion(self):
+        monitor = BootMonitor(Boot("Debug", "Full", True, 0))
+        lines = Lines(lambda line: monitor.line(line, 1))
+        lines.feed(b"x" * Lines.Maximum + COMPLETION.encode() + b"\n")
+        self.assertIsNone(monitor.completed_at)
+        self.assertFalse(monitor.error)
+
+    def test_cancelled_child_is_reaped(self):
+        command = (sys.executable, "-u", "-c", "import os,signal; print(os.getpid(),flush=True); signal.pause()")
+        task = Task("test", "Host", "test", "test.log")
+        output = bytearray()
+        cancelled = False
+        def cancel(line):
+            nonlocal cancelled
+            if not cancelled:
+                cancelled = True
+                raise KeyboardInterrupt
+        outcome = run_process(task, command, ROOT, 1, output.extend, cancel, lambda *_: None)
+        self.assertEqual(outcome.status, Status.Cancelled)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(output.splitlines()[0]), 0)
 
     def test_timeout_must_be_finite_and_positive(self):
         for value in ("nan", "inf", "0", "-1"):
-            with self.subTest(value=value), patch.object(sys, "argv", ["SmokeTest.py", f"--timeout={value}"]), patch("sys.stderr"):
+            with self.subTest(value=value), patch("sys.stderr"):
                 with self.assertRaises(SystemExit) as error:
-                    Smoke.main()
+                    Verify.main([f"--timeout={value}"])
                 self.assertEqual(error.exception.code, 2)
 
-    def test_real_child_exit_status_reaches_the_verdict(self):
-        output, code = Smoke.RunBoot([sys.executable, "-c", "print('ready'); raise SystemExit(23)"], ROOT, 5)
-        self.assertEqual(code, 23)
-        self.assertIn("ready", output)
-        self.assertTrue(Smoke.EvaluateBoot("\n".join(Smoke.REQUIRED) + output, code))
 
-    def test_deadline_stops_and_collects_a_live_child(self):
-        output, code = Smoke.RunBoot([sys.executable, "-c", "import signal; print('ready', flush=True); signal.pause()"], ROOT, 0.3)
-        self.assertIsNone(code)
-        self.assertIn("ready", output)
+class VerificationPlanTests(unittest.TestCase):
+    def args(self, mode="All", **options):
+        return types.SimpleNamespace(mode=mode, configuration=["Debug", "Release"], tests=["Full", "Core"],
+                                     iommu="auto", settle=2, duration=60, iterations=3, jobs=2,
+                                     skip_build=False, host_only=False, skip_environment_check=False,
+                                     cxx=None, plain=True, verbose=False, color="never", ascii=True, **options)
+
+    def test_all_reuses_four_builds_and_covers_six_scenarios(self):
+        plan = make_plan(ROOT, self.args())
+        self.assertEqual(sum(task.section == "Builds" for task in plan), 4)
+        self.assertEqual(sum(task.section == "Boots" for task in plan), 6)
+        self.assertEqual(sum(task.section == "Stress" for task in plan), 18)
+        self.assertEqual(sum(task.section == "Soak" for task in plan), 6)
+        keys = set()
+        for task in plan:
+            self.assertNotIn(task.key, keys)
+            self.assertTrue(set(task.requires) <= keys)
+            keys.add(task.key)
+        self.assertEqual(len({task.log for task in plan}), len(plan))
+        self.assertTrue(all(not task.boot.iommu for task in plan if task.boot and task.boot.profile == "Core"))
+
+    def test_smoke_and_soak_are_distinct(self):
+        smoke = [task for task in make_plan(ROOT, self.args("Smoke")) if task.boot]
+        soak = [task for task in make_plan(ROOT, self.args("Soak")) if task.boot]
+        self.assertEqual(len(smoke), 4)
+        self.assertTrue(all(task.boot.observation == 2 for task in smoke))
+        self.assertEqual(len(soak), 6)
+        self.assertTrue(all(task.boot.observation == 60 for task in soak))
+
+    def test_reports_unique_live_logs_and_structured_results(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            task = Task("Host/Test", "Host", "test", "Host/Test.log", ("tool",))
+            reports = Reports(ROOT, root, self.args(), (task,))
+            other = Reports(ROOT, root, self.args(), (task,))
+            self.assertNotEqual(reports.path, other.path)
+            reports.begin(task)
+            with reports.capture(task) as write:
+                reports.command(task, task.command)
+                write(b"partial")
+                self.assertEqual((reports.path / task.log).read_bytes(), b"partial")
+                write(b" line\n")
+            reports.record(task, Outcome(Status.Passed, 0.3, "success", 0))
+            reports.snapshot(finished=True)
+            payload = json.loads((reports.path / "Results.json").read_text())
+            self.assertEqual(payload["verdict"], "PASS")
+            self.assertEqual(payload["tasks"][0]["result"]["return_code"], 0)
+            self.assertIn(b"partial line", reports.transcript.read_bytes())
+            self.assertEqual((root / "Latest.txt").read_text().strip(), other.path.name)
+
+    def test_failure_blocks_dependents_but_not_independent_tasks(self):
+        tasks = (Task("fail", "Host", "fails", "fail.log", (sys.executable, "-c", "raise SystemExit(9)")),
+                 Task("blocked", "Host", "blocked", "blocked.log", requires=("fail",)),
+                 Task("independent", "Host", "independent", "independent.log", (sys.executable, "-c", "print('ok')")))
+        with tempfile.TemporaryDirectory() as directory, patch.object(Verify, "make_plan", return_value=tasks), patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(Verify.main(["--mode", "All", "--plain", "--log-dir", directory]), 1)
+            run = Path(directory) / (Path(directory) / "Latest.txt").read_text().strip()
+            result = json.loads((run / "Results.json").read_text())
+            self.assertEqual([entry["state"] for entry in result["tasks"]], ["FAIL", "SKIP", "PASS"])
+
+    def test_boot_storage_is_private_and_command_uses_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "Output/Debug/AMD64/ESP"
+            source.mkdir(parents=True)
+            (source / "Kernel.elf").write_bytes(b"kernel")
+            template = root / "Vars.fd"
+            template.write_bytes(b"template")
+            code = root / "Code.fd"
+            toolchain = types.SimpleNamespace(Qemu=Path("/bin/true"), QemuAccelerator="kvm",
+                                              OvmfCode=code, OvmfVariablesTemplate=template)
+            guest = root / "Guest"
+            with patch("Verification.Boot.Toolchain.Load", return_value=toolchain):
+                command = boot_command(Boot("Debug", "Full", False, 0), root, guest)
+            self.assertIn(f"file={guest / 'OVMF_VARS.fd'}", " ".join(command))
+            self.assertIn(f"file=fat:rw:{guest / 'ESP'}", " ".join(command))
+            self.assertNotIn("intel-iommu", " ".join(command))
+            self.assertEqual(command[command.index("-display") + 1], "none")
+            (guest / "OVMF_VARS.fd").write_bytes(b"changed")
+            (guest / "ESP/Kernel.elf").write_bytes(b"changed")
+            self.assertEqual(template.read_bytes(), b"template")
+            self.assertEqual((source / "Kernel.elf").read_bytes(), b"kernel")
+
+    def test_standalone_smoke_preserves_legacy_selection(self):
+        with patch.object(Verify, "main", return_value=0) as verify:
+            self.assertEqual(SmokeTest.main(["--without-iommu", "--skip-build", "--log", "test.log"]), 0)
+            command = verify.call_args.args[0]
+            self.assertIn("--skip-build", command)
+            self.assertEqual(command[command.index("--iommu") + 1], "untranslated")
+            self.assertEqual(command[command.index("--log") + 1], "test.log")
+
+    def test_fake_boot_plan_reports_real_process_outcome(self):
+        # Exercise the complete orchestration and streamed reports with a
+        # controllable child instead of relying on QEMU being installed.
+        boot = Boot("Debug", "Full", True, 0.08)
+        task = Task("Boots/Test", "Boots", "test", "Boots/Test.log", boot=boot)
+        transcript = "\n".join(required_markers("Full", True)) + "\n"
+        command = (sys.executable, "-u", "-c", f"import signal; print({transcript!r},end='',flush=True); signal.pause()")
+        with tempfile.TemporaryDirectory() as directory, patch.object(Verify, "make_plan", return_value=(task,)), patch.object(Verify, "boot_command", return_value=command), patch("sys.stdout", new_callable=io.StringIO):
+            mirror = Path(directory) / "mirror.log"
+            self.assertEqual(Verify.main(["--mode", "Smoke", "--plain", "--skip-build", "--log-dir", directory, "--log", str(mirror)]), 0)
+            run = Path(directory) / (Path(directory) / "Latest.txt").read_text().strip()
+            payload = json.loads((run / "Results.json").read_text())
+            self.assertEqual(payload["verdict"], "PASS")
+            self.assertEqual(payload["tasks"][0]["result"]["missing"], [])
+            self.assertEqual(mirror.read_bytes(), (run / task.log).read_bytes())
+            self.assertIn(COMPLETION.encode(), mirror.read_bytes())
+
+    def test_console_plain_and_control_sanitization(self):
+        stream = io.StringIO()
+        console = Console(self.args(), 1, stream)
+        task = Task("test", "Host", "bad\x1b[31m", "log")
+        console.begin(task)
+        console.progress(0.1, None)
+        console.end(task, Outcome(Status.Passed, 0.1, "complete"), "log")
+        self.assertNotIn("\x1b", stream.getvalue())
+        self.assertIn("PASS", stream.getvalue())
+        for width in range(1, 12):
+            self.assertEqual(columns(fit("中文 filename", width)), width)
 
 
 class ImageBuildTests(unittest.TestCase):
