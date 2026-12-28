@@ -11,6 +11,7 @@ namespace Zos::User::CityPrograms {
 
     inline constexpr Uint64 EntryMarker{ 0x5A4F534349545931ULL }; // "zOSCITY1"
     inline constexpr int ExitStatus{ 23 };
+    inline constexpr Uint64 RetireSurvivor{ 2 };
 
     enum class Role : Uint64 {
         Exit = 1,

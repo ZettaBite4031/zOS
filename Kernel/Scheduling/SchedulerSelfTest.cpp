@@ -2,6 +2,8 @@
 #include <Kernel/Kernel.hpp>
 
 #include <Kernel/Architecture/AMD64/ProcessorLocal.hpp>
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
+#include <Kernel/Synchronization/Timer.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 
 namespace Zos::Kernel::Scheduling::SelfTest {
@@ -16,6 +18,7 @@ namespace Zos::Kernel::Scheduling::SelfTest {
         inline constexpr Uint64 PreemptionTimeoutNanoseconds{ 1'000'000'000ULL };
 
         constinit Thread g_WorkerThread{};
+        constinit Synchronization::Timer g_IdleWakeTimer{};
 
         bool g_WorkerEntered{};
         bool g_WorkerStackVerified{};
@@ -75,7 +78,13 @@ namespace Zos::Kernel::Scheduling::SelfTest {
                         __asm__ volatile("pause");
                     }
 
-                    for (;;) __asm__ volatile("hlt");
+                    Architecture::AMD64::ScopedInterruptDisable guard{};
+                    // Bootstrap has already attached itself to the timer wait
+                    // queue. Arm only now, with IF clear, so it cannot become
+                    // runnable before this worker selects the idle target.
+                    if (g_IdleWakeTimer.Arm(runtime.Time.Clock, 100'000'000ULL) != Synchronization::SynchronizationError::Success)
+                        Diagnostics::Fatal("Scheduler", "idle wake timer arm failed");
+                    processor->LocalScheduler->TerminateCurrent();
                 }
 
                 g_RoundRobinIterations = g_RoundRobinIterations + 1;
@@ -261,7 +270,37 @@ namespace Zos::Kernel::Scheduling::SelfTest {
             runtime.Scheduling.BootstrapScheduler.ReadyCount() != 1)
             Diagnostics::Fatal("Scheduler", "preemption final scheduler state is invalid");
 
-        g_PreemptionComplete = true;
+        // Atomically make the bootstrap thread a waiter and let the last
+        // ordinary runnable thread retire into idle. The hardware timer must
+        // wake bootstrap without the regression worker or a busy fallback.
+        {
+            Architecture::AMD64::ScopedInterruptDisable guard{};
+            auto& scheduler = runtime.Scheduling.BootstrapScheduler;
+            const Uint64 idle_before = scheduler.IdleDispatchCount();
+            const Uint64 terminated_before = scheduler.TerminationCount();
+            const Uint64 blocked_before = scheduler.BlockedCount();
+
+            auto& wake = g_IdleWakeTimer;
+            if (wake.Initialize() != Synchronization::SynchronizationError::Success)
+                Diagnostics::Fatal("Scheduler", "idle wake test timer setup failed");
+
+            g_PreemptionComplete = true;
+            if (wake.Wait(scheduler) != Synchronization::SynchronizationError::Success ||
+                g_WorkerThread.State() != ThreadState::Terminated || g_WorkerThread.HasContext() ||
+                scheduler.TerminationCount() != terminated_before + 1 || scheduler.IdleDispatchCount() <= idle_before ||
+                scheduler.BlockedCount() != blocked_before || scheduler.ReadyCount() != 0 ||
+                scheduler.CurrentThread() != &runtime.Scheduling.BootstrapThread || !scheduler.Validate() ||
+                !wake.IsSignaled() || wake.WaiterCount() != 0)
+                Diagnostics::Fatal("Scheduler", "idle fallback/worker retirement verification failed");
+
+            const auto direct_idle_before = scheduler.IdleDispatchCount();
+            if (wake.Arm(runtime.Time.Clock, 30'000'000ULL) != Synchronization::SynchronizationError::Success ||
+                wake.Wait(scheduler) != Synchronization::SynchronizationError::Success ||
+                scheduler.IdleDispatchCount() <= direct_idle_before || scheduler.ReadyCount() != 0 ||
+                scheduler.BlockedCount() != blocked_before || !scheduler.Validate())
+                Diagnostics::Fatal("Scheduler", "last-runnable blocking did not return from idle");
+        }
+        Diagnostics::Write("[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.\n");
 
         Diagnostics::Write("[zOS/Scheduler] Both runnable threads made forward progress.\n");
         Diagnostics::Write("[zOS/Scheduler] Timer preemptions: ");

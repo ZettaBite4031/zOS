@@ -85,6 +85,10 @@ namespace Zos::Kernel::Scheduling {
     }
 
     ThreadSwitchError Thread::SwitchTo(Thread& next) noexcept {
+        // Direct context switches are a bootstrap-only primitive. Once the
+        // scheduler owns the contexts, all transfers must update its queues.
+        if (m_Scheduler != nullptr || next.m_Scheduler != nullptr)
+            return ThreadSwitchError::CurrentStateInvalid;
         return TransferTo(next, TransferDisposition::Ready);
     }
 
@@ -99,7 +103,8 @@ namespace Zos::Kernel::Scheduling {
         if (processor == nullptr || processor->CurrentThread != this)
             return ThreadSwitchError::NotCurrentThread;
 
-        if (m_State != ThreadState::Running)
+        if (m_State != ThreadState::Running || m_Scheduler != next.m_Scheduler ||
+            (m_Scheduler != nullptr && processor->LocalScheduler != m_Scheduler))
             return ThreadSwitchError::CurrentStateInvalid;
 
         if (disposition == TransferDisposition::Blocked) {
@@ -217,7 +222,7 @@ namespace Zos::Kernel::Scheduling {
 
         thread->m_State = ThreadState::Terminated;
 
-        Diagnostics::Fatal("Thread", "kernel thread entry returned before termination scheduling exists");
+        Diagnostics::Fatal("Thread", "kernel thread entry returned instead of terminating through the scheduler");
     }
 
     ThreadUserModeError Thread::ConfigureUserMode(Memory::VirtualAddress entry, Memory::VirtualAddress stack_top, Memory::VirtualAddress startup_data) noexcept {

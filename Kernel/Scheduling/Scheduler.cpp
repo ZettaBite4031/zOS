@@ -5,300 +5,235 @@
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 
 namespace Zos::Kernel::Scheduling {
-    SchedulerInitializationError Scheduler::Initialize(Architecture::AMD64::ProcessorLocal& processor) noexcept {
+    bool Scheduler::IsLocal() const noexcept {
+        return m_Initialized && m_Processor != nullptr &&
+            Architecture::AMD64::CurrentProcessor() == m_Processor &&
+            m_Processor->LocalScheduler == this;
+    }
+
+    SchedulerInitializationError Scheduler::Initialize(Architecture::AMD64::ProcessorLocal& processor, Thread& idle) noexcept {
         if (m_Initialized) return SchedulerInitializationError::AlreadyInitialized;
-        if (!processor.IsInitialized()) return SchedulerInitializationError::InvalidDependency;
+        if (!processor.IsInitialized() || Architecture::AMD64::CurrentProcessor() != &processor ||
+            Architecture::AMD64::InterruptsEnabled())
+            return SchedulerInitializationError::InvalidDependency;
         if (processor.LocalScheduler != nullptr) return SchedulerInitializationError::ProcessorAlreadyBound;
 
         Thread* current = processor.CurrentThread;
-        if (current == nullptr || !current->IsInitialized() || current->State() != ThreadState::Running)
+        if (current == nullptr || !current->IsInitialized() || current->State() != ThreadState::Running ||
+            current->m_Scheduler != nullptr || current->m_ReadyQueued || current->m_ReadyNext != nullptr ||
+            current->m_WaitQueue != nullptr || current->m_WaitNext != nullptr)
             return SchedulerInitializationError::CurrentThreadInvalid;
 
-        m_Processor = &processor;
-        processor.LocalScheduler = this;
+        if (&idle == current || !idle.IsInitialized() || idle.State() != ThreadState::Ready ||
+            !idle.HasContext() || !idle.OwnsStack() || idle.Stack() == nullptr || idle.UserModeConfigured() ||
+            idle.OwningProcess() == nullptr || idle.OwningProcess() != current->OwningProcess() ||
+            idle.OwningProcess()->OwnsAddressSpace() || idle.m_Scheduler != nullptr ||
+            idle.m_ReadyQueued || idle.m_ReadyNext != nullptr || idle.m_WaitQueue != nullptr || idle.m_WaitNext != nullptr)
+            return SchedulerInitializationError::InvalidIdleThread;
 
+        m_Processor = &processor;
+        m_Idle = &idle;
+        current->m_Scheduler = this;
+        idle.m_Scheduler = this;
+        processor.LocalScheduler = this;
         m_Initialized = true;
         return SchedulerInitializationError::Success;
     }
 
+    bool Scheduler::ReadyCandidate(const Thread& thread) const noexcept {
+        return thread.IsInitialized() && thread.m_Scheduler == this &&
+            thread.State() == ThreadState::Ready && thread.HasContext() && thread.Stack() != nullptr &&
+            thread.m_WaitQueue == nullptr && thread.m_WaitNext == nullptr;
+    }
+
+    bool Scheduler::RunningCandidate(const Thread& thread, bool waiting) const noexcept {
+        return thread.IsInitialized() && thread.m_Scheduler == this && thread.State() == ThreadState::Running &&
+            thread.Stack() != nullptr && !thread.m_ReadyQueued && thread.m_ReadyNext == nullptr &&
+            (thread.m_WaitQueue != nullptr) == waiting && thread.m_WaitNext == nullptr;
+    }
+
+    bool Scheduler::ReadyQueueEndpointsValid() const noexcept {
+        if ((m_ReadyHead == nullptr) != (m_ReadyTail == nullptr) ||
+            (m_ReadyHead == nullptr) != (m_ReadyCount == 0)) return false;
+        if (m_ReadyHead == nullptr) return true;
+        return m_ReadyHead != m_Idle && m_ReadyTail != m_Idle &&
+            ReadyCandidate(*m_ReadyHead) && ReadyCandidate(*m_ReadyTail) &&
+            m_ReadyHead->m_ReadyQueued && m_ReadyTail->m_ReadyQueued &&
+            m_ReadyTail->m_ReadyNext == nullptr &&
+            (m_ReadyHead == m_ReadyTail) == (m_ReadyCount == 1) &&
+            (m_ReadyHead->m_ReadyNext == nullptr) == (m_ReadyCount == 1);
+    }
+
+    bool Scheduler::Validate() const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!IsLocal() || m_Idle == nullptr || !ReadyQueueEndpointsValid()) return false;
+        const Thread* current = m_Processor->CurrentThread;
+        if (current == nullptr || !RunningCandidate(*current)) return false;
+        if (m_Idle->m_ReadyQueued || m_Idle->m_ReadyNext != nullptr ||
+            m_Idle->m_WaitQueue != nullptr || m_Idle->m_WaitNext != nullptr ||
+            (current != m_Idle && !ReadyCandidate(*m_Idle))) return false;
+        Uint64 count{};
+        const Thread* last{};
+        for (const Thread* thread = m_ReadyHead; thread != nullptr; thread = thread->m_ReadyNext) {
+            if (count == m_ReadyCount || thread == current || thread == m_Idle ||
+                !ReadyCandidate(*thread) || !thread->m_ReadyQueued) return false;
+            ++count;
+            last = thread;
+        }
+        return count == m_ReadyCount && last == m_ReadyTail;
+    }
+
     SchedulerRegistrationError Scheduler::RegisterThread(Thread& thread) noexcept {
         Architecture::AMD64::ScopedInterruptDisable guard{};
-
-        if (!m_Initialized || m_Processor == nullptr) return SchedulerRegistrationError::NotInitialized;
+        if (!IsLocal()) return SchedulerRegistrationError::NotInitialized;
+        if (&thread == m_Processor->CurrentThread) return SchedulerRegistrationError::CurrentThread;
+        if (&thread == m_Idle) return SchedulerRegistrationError::InvalidThread;
+        if (thread.m_ReadyQueued || thread.m_ReadyNext != nullptr) return SchedulerRegistrationError::AlreadyQueued;
         if (!thread.IsInitialized() || thread.State() != ThreadState::Ready || !thread.HasContext() ||
+            thread.Stack() == nullptr || thread.m_Scheduler != nullptr ||
             thread.m_WaitQueue != nullptr || thread.m_WaitNext != nullptr)
             return SchedulerRegistrationError::InvalidThread;
-
-        if (m_Processor->CurrentThread == &thread) return SchedulerRegistrationError::CurrentThread;
-        if (thread.m_ReadyQueued || thread.m_ReadyNext != nullptr)
-            return SchedulerRegistrationError::AlreadyQueued;
+        if (!ReadyQueueEndpointsValid()) Diagnostics::Fatal("Scheduler", "registration found corrupt ready queue");
 
         auto* process = thread.OwningProcess();
-        if (process == nullptr || (process->OwnsAddressSpace() &&
-            !process->SealInitialCapabilities()))
+        if (process == nullptr || (process->OwnsAddressSpace() && !process->SealInitialCapabilities()))
             return SchedulerRegistrationError::InvalidThread;
 
-        if (!EnqueueReady(thread))
-            return SchedulerRegistrationError::AlreadyQueued;
-
+        thread.m_Scheduler = this;
+        if (!EnqueueReady(thread)) Diagnostics::Fatal("Scheduler", "ready publication failed after admission");
         return SchedulerRegistrationError::Success;
     }
 
     bool Scheduler::EnqueueReady(Thread& thread) noexcept {
-        if (thread.m_ReadyQueued || thread.m_ReadyNext != nullptr || thread.m_WaitQueue != nullptr || thread.m_WaitNext != nullptr)
-            return false;
-
-        thread.m_ReadyNext = nullptr;
+        if (&thread == m_Idle || thread.m_Scheduler != this ||
+            thread.m_ReadyQueued || thread.m_ReadyNext != nullptr ||
+            thread.m_WaitQueue != nullptr || thread.m_WaitNext != nullptr) return false;
         thread.m_ReadyQueued = true;
-
         if (m_ReadyTail != nullptr) m_ReadyTail->m_ReadyNext = &thread;
         else m_ReadyHead = &thread;
-
         m_ReadyTail = &thread;
         ++m_ReadyCount;
-
         return true;
     }
 
     Thread* Scheduler::DequeueReady() noexcept {
-        if (m_ReadyHead == nullptr || m_ReadyTail == nullptr || m_ReadyCount == 0)
-            return nullptr;
-
+        if (m_ReadyHead == nullptr) return nullptr;
         Thread* thread = m_ReadyHead;
         m_ReadyHead = thread->m_ReadyNext;
         if (m_ReadyHead == nullptr) m_ReadyTail = nullptr;
-
         thread->m_ReadyNext = nullptr;
         thread->m_ReadyQueued = false;
         --m_ReadyCount;
-
         return thread;
     }
 
-    SchedulerYieldError Scheduler::Yield() noexcept {
-        if (!m_Initialized || m_Processor == nullptr) return SchedulerYieldError::NotInitialized;
+    Thread* Scheduler::SelectNext() noexcept {
+        if (!ReadyQueueEndpointsValid()) return nullptr;
+        if (m_ReadyHead != nullptr) return DequeueReady();
+        if (m_Idle == nullptr || m_Idle == m_Processor->CurrentThread || !ReadyCandidate(*m_Idle) ||
+            m_Idle->m_ReadyQueued || m_Idle->m_ReadyNext != nullptr) return nullptr;
+        ++m_IdleDispatchCount;
+        return m_Idle;
+    }
+
+    void Scheduler::VerifyResume(const Thread& thread, ThreadSwitchError error) const noexcept {
+        // Queues and counters were already committed. A switch failure is not
+        // recoverable by returning to a caller with partially published state.
+        if (error != ThreadSwitchError::Success) Diagnostics::Fatal("Thread", Thread::Describe(error));
+        if (!IsLocal() || m_Processor->CurrentThread != &thread || !RunningCandidate(thread) ||
+            !ReadyQueueEndpointsValid())
+            Diagnostics::Fatal("Scheduler", "invalid resumed scheduler state");
+    }
+
+    SchedulerYieldError Scheduler::Rotate(bool preempt) noexcept {
+        if (!IsLocal()) return SchedulerYieldError::NotInitialized;
         if (Architecture::AMD64::InterruptsEnabled()) return SchedulerYieldError::InterruptsEnabled;
-
         Thread* current = m_Processor->CurrentThread;
+        if (current == nullptr || !RunningCandidate(*current)) return SchedulerYieldError::InvalidCurrentThread;
+        if (!ReadyQueueEndpointsValid()) return SchedulerYieldError::ReadyQueueCorrupted;
+        // Do not rotate to idle while an ordinary thread remains runnable.
+        if (m_ReadyHead == nullptr) return SchedulerYieldError::Success;
 
-        if (current == nullptr || !current->IsInitialized() || current->State() != ThreadState::Running ||
-            current->m_ReadyQueued || current->m_ReadyNext != nullptr || current->m_WaitQueue != nullptr ||
-            current->m_WaitNext != nullptr)
-            return SchedulerYieldError::InvalidCurrentThread;
-
-        if (m_ReadyHead == nullptr) {
-            if (m_ReadyTail != nullptr || m_ReadyCount != 0)
-                return SchedulerYieldError::ReadyQueueCorrupted;
-            return SchedulerYieldError::Success;
-        }
-
-        if (m_ReadyTail == nullptr || m_ReadyCount == 0)
-            return SchedulerYieldError::ReadyQueueCorrupted;
-
-        Thread* next = m_ReadyHead;
-        if (!next->IsInitialized() || next->State() != ThreadState::Ready || !next->HasContext() ||
-            !next->m_ReadyQueued || next->m_WaitQueue != nullptr || next->m_WaitNext != nullptr)
-            return SchedulerYieldError::ReadyQueueCorrupted;
-
-        next = DequeueReady();
-        if (next == nullptr) return SchedulerYieldError::ReadyQueueCorrupted;
-        if (!EnqueueReady(*current))
-            return SchedulerYieldError::ReadyQueueCorrupted;
-
+        Thread* next = DequeueReady();
+        // The idle context is never queued, including when preempted.
+        if (current != m_Idle && !EnqueueReady(*current))
+            Diagnostics::Fatal("Scheduler", "outgoing thread could not be published");
         ++m_SwitchCount;
-
-        const ThreadSwitchError switch_error = current->SwitchTo(*next);
-        if (switch_error != ThreadSwitchError::Success)
-            return SchedulerYieldError::ContextSwitchFailed;
-
-        if (m_Processor->CurrentThread != current || current->State() != ThreadState::Running || current->m_ReadyQueued ||
-            current->m_ReadyNext != nullptr || current->m_WaitQueue != nullptr || current->m_WaitNext != nullptr)
-            return SchedulerYieldError::ReadyQueueCorrupted;
-
+        if (preempt) ++m_PreemptionCount;
+        const auto error = current->TransferTo(*next, Thread::TransferDisposition::Ready);
+        VerifyResume(*current, error);
         return SchedulerYieldError::Success;
     }
 
+    SchedulerYieldError Scheduler::Yield() noexcept {
+        return Rotate(false);
+    }
+
     bool Scheduler::EnablePreemption() noexcept {
-        if (!m_Initialized || m_Processor == nullptr || m_PreemptionEnabled)
-            return false;
-
-        if (Architecture::AMD64::InterruptsEnabled())
-            return false;
-
-        Thread* current = m_Processor->CurrentThread;
-        if (current == nullptr || !current->IsInitialized() || current->State() != ThreadState::Running ||
-            current->m_ReadyQueued || current->m_ReadyNext != nullptr || current->m_WaitQueue != nullptr ||
-            current->m_WaitNext != nullptr)
-            return false;
-
-        if ((m_ReadyHead == nullptr) != (m_ReadyTail == nullptr))
-            return false;
-
-        if ((m_ReadyHead == nullptr) != (m_ReadyCount == 0))
-            return false;
-
+        if (!IsLocal() || m_PreemptionEnabled || Architecture::AMD64::InterruptsEnabled() || !Validate()) return false;
         m_PreemptionEnabled = true;
         return true;
     }
 
     SchedulerPreemptionError Scheduler::Preempt() noexcept {
-        if (!m_Initialized || m_Processor == nullptr) return SchedulerPreemptionError::NotInitialized;
+        if (!IsLocal()) return SchedulerPreemptionError::NotInitialized;
         if (!m_PreemptionEnabled) return SchedulerPreemptionError::Disabled;
-        if (Architecture::AMD64::InterruptsEnabled())
-            return SchedulerPreemptionError::InterruptsEnabled;
-
-        Thread* current = m_Processor->CurrentThread;
-        if (current == nullptr || !current->IsInitialized() || current->State() != ThreadState::Running ||
-            current->m_ReadyQueued || current->m_ReadyNext != nullptr || current->m_WaitQueue != nullptr ||
-            current->m_WaitNext != nullptr)
-            return SchedulerPreemptionError::InvalidCurrentThread;
-
-        if (m_ReadyHead == nullptr) {
-            if (m_ReadyTail != nullptr || m_ReadyCount != 0)
-                return SchedulerPreemptionError::ReadyQueueCorrupted;
-
-            return SchedulerPreemptionError::Success;
+        switch (Rotate(true)) {
+        case SchedulerYieldError::Success: return SchedulerPreemptionError::Success;
+        case SchedulerYieldError::NotInitialized: return SchedulerPreemptionError::NotInitialized;
+        case SchedulerYieldError::InterruptsEnabled: return SchedulerPreemptionError::InterruptsEnabled;
+        case SchedulerYieldError::InvalidCurrentThread: return SchedulerPreemptionError::InvalidCurrentThread;
+        case SchedulerYieldError::ReadyQueueCorrupted: return SchedulerPreemptionError::ReadyQueueCorrupted;
+        case SchedulerYieldError::ContextSwitchFailed: return SchedulerPreemptionError::ContextSwitchFailed;
         }
-
-        if (m_ReadyTail == nullptr || m_ReadyCount == 0)
-            return SchedulerPreemptionError::ReadyQueueCorrupted;
-
-        Thread* next = m_ReadyHead;
-        if (!next->IsInitialized() || next->State() != ThreadState::Ready || !next->HasContext() ||
-            !next->m_ReadyQueued || next->m_WaitQueue != nullptr || next->m_WaitNext != nullptr)
-            return SchedulerPreemptionError::ReadyQueueCorrupted;
-
-        next = DequeueReady();
-        if (next == nullptr) return SchedulerPreemptionError::ReadyQueueCorrupted;
-        if (!EnqueueReady(*current))
-            return SchedulerPreemptionError::ReadyQueueCorrupted;
-
-        ++m_SwitchCount;
-        ++m_PreemptionCount;
-
-        const ThreadSwitchError switch_error = current->SwitchTo(*next);
-        if (switch_error != ThreadSwitchError::Success)
-            return SchedulerPreemptionError::ContextSwitchFailed;
-
-        if (m_Processor->CurrentThread != current || current->State() != ThreadState::Running || current->m_ReadyQueued ||
-            current->m_ReadyNext != nullptr || current->m_WaitQueue != nullptr || current->m_WaitNext != nullptr)
-            return SchedulerPreemptionError::ReadyQueueCorrupted;
-
-        return SchedulerPreemptionError::Success;
+        return SchedulerPreemptionError::ReadyQueueCorrupted;
     }
 
     SchedulerBlockError Scheduler::BlockCurrent() noexcept {
-        if (!m_Initialized || m_Processor == nullptr) return SchedulerBlockError::NotInitialized;
+        if (!IsLocal()) return SchedulerBlockError::NotInitialized;
         if (Architecture::AMD64::InterruptsEnabled()) return SchedulerBlockError::InterruptsEnabled;
-
         Thread* current = m_Processor->CurrentThread;
-
-        if (current == nullptr || !current->IsInitialized() || current->State() != ThreadState::Running ||
-            current->m_ReadyQueued || current->m_ReadyNext != nullptr)
-            return SchedulerBlockError::InvalidCurrentThread;
-
-        if (current->m_WaitQueue == nullptr || current->m_WaitNext != nullptr)
-            return SchedulerBlockError::InvalidWaitState;
-
-        if (m_ReadyHead == nullptr) {
-            if (m_ReadyTail != nullptr || m_ReadyCount != 0)
-                return SchedulerBlockError::ReadyQueueCorrupted;
-            return SchedulerBlockError::NoRunnableThread;
-        }
-
-        if (m_ReadyTail == nullptr || m_ReadyCount == 0)
-            return SchedulerBlockError::ReadyQueueCorrupted;
-
-        Thread* next = m_ReadyHead;
-        if (!next->IsInitialized() || next->State() != ThreadState::Ready || !next->HasContext() ||
-            !next->m_ReadyQueued || next->m_WaitQueue != nullptr || next->m_WaitNext != nullptr)
-            return SchedulerBlockError::ReadyQueueCorrupted;
-
-        next = DequeueReady();
-        if (next == nullptr)
-            return SchedulerBlockError::ReadyQueueCorrupted;
-
+        if (current == nullptr || current == m_Idle) return SchedulerBlockError::InvalidCurrentThread;
+        if (!RunningCandidate(*current, true)) return SchedulerBlockError::InvalidWaitState;
+        if (!ReadyQueueEndpointsValid()) return SchedulerBlockError::ReadyQueueCorrupted;
+        Thread* next = SelectNext();
+        if (next == nullptr) return SchedulerBlockError::NoRunnableThread;
         ++m_BlockedCount;
         ++m_SwitchCount;
-
-        const ThreadSwitchError switch_error = current->TransferTo(*next, Thread::TransferDisposition::Blocked);
-        if (switch_error != ThreadSwitchError::Success) {
-            /*
-             * A failure before the architectural transfer leaves the current
-             * thread Running and still attached to its WaitQueue. Restore the
-             * scheduling accounting and make the target runnable again.
-             */
-            if (current->State() == ThreadState::Running && current->m_WaitQueue != nullptr) {
-                if (m_BlockedCount == 0 || !EnqueueReady(*next))
-                    return SchedulerBlockError::ReadyQueueCorrupted;
-
-                --m_BlockedCount;
-            }
-
-            return SchedulerBlockError::ContextSwitchFailed;
-        }
-
-        if (m_Processor->CurrentThread != current || current->State() != ThreadState::Running || current->m_ReadyQueued ||
-            current->m_ReadyNext != nullptr || current->m_WaitQueue != nullptr || current->m_WaitNext != nullptr)
-            return SchedulerBlockError::ReadyQueueCorrupted;
-
+        const auto error = current->TransferTo(*next, Thread::TransferDisposition::Blocked);
+        VerifyResume(*current, error);
         return SchedulerBlockError::Success;
     }
 
     SchedulerWakeError Scheduler::Wake(Thread& thread) noexcept {
-        if (!m_Initialized || m_Processor == nullptr) return SchedulerWakeError::NotInitialized;
+        if (!IsLocal()) return SchedulerWakeError::NotInitialized;
         if (Architecture::AMD64::InterruptsEnabled()) return SchedulerWakeError::InterruptsEnabled;
-
-        if (!thread.IsInitialized() || thread.State() != ThreadState::Blocked || !thread.HasContext() ||
+        if (&thread == m_Idle || thread.m_Scheduler != this ||
+            !thread.IsInitialized() || thread.State() != ThreadState::Blocked || !thread.HasContext() ||
             thread.m_ReadyQueued || thread.m_ReadyNext != nullptr)
             return SchedulerWakeError::InvalidThread;
-
         if (thread.m_WaitQueue != nullptr || thread.m_WaitNext != nullptr)
             return SchedulerWakeError::InvalidWaitState;
-
-        if (m_BlockedCount == 0)
-            return SchedulerWakeError::ReadyQueueCorrupted;
+        if (m_BlockedCount == 0 || !ReadyQueueEndpointsValid()) return SchedulerWakeError::ReadyQueueCorrupted;
 
         thread.m_State = ThreadState::Ready;
-        if (!EnqueueReady(thread)) {
-            thread.m_State = ThreadState::Blocked;
-            return SchedulerWakeError::ReadyQueueCorrupted;
-        }
-
+        if (!EnqueueReady(thread)) Diagnostics::Fatal("Scheduler", "wake publication failed");
         --m_BlockedCount;
         return SchedulerWakeError::Success;
     }
 
     [[noreturn]] void Scheduler::TerminateCurrent() noexcept {
-        if (!m_Initialized || m_Processor == nullptr)
-            Diagnostics::Fatal("Scheduler", "thread termination requested before scheduler initialization");
-
-        if (Architecture::AMD64::InterruptsEnabled())
-            Diagnostics::Fatal("Scheduler", "thread termination requires interrupts disabled");
-
+        if (!IsLocal() || Architecture::AMD64::InterruptsEnabled())
+            Diagnostics::Fatal("Scheduler", "termination requires local scheduler and interrupts disabled");
         Thread* current = m_Processor->CurrentThread;
-        if (current == nullptr || !current->IsInitialized() || current->State() != ThreadState::Running || current->m_ReadyQueued ||
-            current->m_ReadyNext != nullptr || current->m_WaitQueue != nullptr || current->m_WaitNext != nullptr)
+        if (current == nullptr || current == m_Idle || !RunningCandidate(*current))
             Diagnostics::Fatal("Scheduler", "current thread is invalid for termination");
-
-        if (m_ReadyHead == nullptr || m_ReadyTail == nullptr || m_ReadyCount == 0)
-            Diagnostics::Fatal("Scheduler", "cannot terminate the final runnable thread");
-
-        Thread* next = m_ReadyHead;
-        if (!next->IsInitialized() || next->State() != ThreadState::Ready || !next->HasContext() || !next->m_ReadyQueued ||
-            next->m_Stack == nullptr || next->m_WaitQueue != nullptr || next->m_WaitNext != nullptr)
-            Diagnostics::Fatal("Scheduler", "termination target is not a valid ready thread");
-
-        next = DequeueReady();
-        if (next == nullptr)
-            Diagnostics::Fatal("Scheduler", "failed to dequeue termination target");
-
+        Thread* next = SelectNext();
+        if (next == nullptr) Diagnostics::Fatal("Scheduler", "no valid termination target");
         ++m_SwitchCount;
         ++m_TerminationCount;
-
         current->TerminateAndSwitchTo(*next);
     }
-
 
     const char* Scheduler::Describe(SchedulerInitializationError error) noexcept {
         switch (error) {
@@ -307,6 +242,7 @@ namespace Zos::Kernel::Scheduling {
         case SchedulerInitializationError::InvalidDependency: return "scheduler processor dependency is invalid";
         case SchedulerInitializationError::ProcessorAlreadyBound: return "processor already has a scheduler";
         case SchedulerInitializationError::CurrentThreadInvalid: return "processor does not have a valid running current thread";
+        case SchedulerInitializationError::InvalidIdleThread: return "idle thread is not an independent ready kernel context";
         default: return "unknown scheduler initialization error";
         }
     }
@@ -354,7 +290,7 @@ namespace Zos::Kernel::Scheduling {
         case SchedulerBlockError::InterruptsEnabled: return "blocking requires maskable interrupts to be disabled";
         case SchedulerBlockError::InvalidCurrentThread: return "current thread is invalid for blocking";
         case SchedulerBlockError::InvalidWaitState: return "current thread is not attached to exactly one wait queue";
-        case SchedulerBlockError::NoRunnableThread: return "cannot block the final runnable thread";
+        case SchedulerBlockError::NoRunnableThread: return "no valid ordinary or idle dispatch target";
         case SchedulerBlockError::ReadyQueueCorrupted: return "scheduler ready/blocked accounting is inconsistent";
         case SchedulerBlockError::ContextSwitchFailed: return "blocking context switch failed";
         default: return "unknown scheduler block error";

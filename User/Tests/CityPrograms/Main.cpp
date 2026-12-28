@@ -35,7 +35,9 @@ int main() noexcept {
             (void)value;
             __builtin_trap(); // Guard-page access must never complete.
 #else
-            // The survivor deliberately keeps executing after the others stop.
+            // Continue long enough to prove fault isolation, then retire on
+            // the harness command rather than consume runtime CPU forever.
+            if (g_State.Arm == RetireSurvivor) return ExitStatus;
 #endif
         }
         __asm__ volatile("pause");

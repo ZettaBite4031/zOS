@@ -6,7 +6,7 @@ This document describes the native kernel through **Step 26 and the Era III clea
 
 zOS is an independent, NT-inspired operating system. Its native process, object, memory, scheduling, and service model is the foundation; later Windows/Linux compatibility translates onto those facilities.
 
-`KernelRuntime` is the permanent ownership root for boot, memory, architecture, platform, time, processes, scheduling, userspace, and services. It keeps subsystem state alive; ordinary code receives explicit dependencies rather than using it as a service locator. The root is private to kernel entry and bootstrap; the permanent runtime receives its service manager directly. Platform owns the ordered PCI enumeration and IOMMU initialization before Boot admits drivers. Files represent concepts and directories represent subsystem ownership. Keep both giant catch-all files and pattern-driven tiny abstractions out of the design.
+`KernelRuntime` is the permanent ownership root for boot, memory, architecture, platform, time, processes, scheduling, userspace, services, and permanent runtime. It keeps subsystem state alive; ordinary code receives explicit dependencies rather than using it as a service locator. The root is private to kernel entry and bootstrap; the permanent runtime receives its scheduler, timer, memory, kernel process, and service manager directly. Platform owns the ordered PCI enumeration and IOMMU initialization before Boot admits drivers. Files represent concepts and directories represent subsystem ownership. Keep both giant catch-all files and pattern-driven tiny abstractions out of the design.
 
 `Kernel/Support/Types.hpp` defines the kernel integer vocabulary and `Integer.hpp` defines checked arithmetic reused by static ELF, ZDL and driver image loading. Memory owns address, page, span and mapping types; the primitive layer does not depend on memory internals. Boot and public ABI declarations remain separate contracts.
 
@@ -14,7 +14,7 @@ zOS is an independent, NT-inspired operating system. Its native process, object,
 
 The UEFI loader validates and loads the kernel ELF, prepares a stack and a versioned firmware-independent handoff, obtains the final memory map, and exits boot services. Kernel initialization validates/internalizes that handoff, establishes physical/bootstrap memory, installs AMD64 descriptor/interrupt state, constructs permanent mappings, and switches to a permanent kernel stack.
 
-Platform initialization establishes ACPI/MADT, CPU capabilities, Local APIC, HPET/monotonic time, and timer delivery. The kernel process and BSP scheduler then establish thread/context ownership and preemption. Native syscall entry and user-fault policy are bound before the automatic user-mode service starts. The default full profile runs integrated regressions; both profiles enter the permanent runtime, which polls service supervision and waits for interrupts.
+Platform initialization establishes ACPI/MADT, CPU capabilities, Local APIC, HPET/monotonic time, and timer delivery. The kernel process and BSP scheduler then establish thread/context ownership and preemption. Native syscall entry and user-fault policy are bound before the automatic user-mode service starts. The default full profile runs integrated regressions; both profiles retire the bootstrap thread and enter the permanent runtime. The dedicated idle context is never a member of the ordinary ready queue; when no ordinary thread can run, it checks the queue with interrupts disabled and executes the atomic interrupt-enable/halt sequence. A bounded, BSP-owned deferred-work FIFO accepts nonblocking submissions from maskable interrupts or threads. The permanent worker sleeps on a wait queue when empty, and performs service supervision in thread context, with interrupts enabled. Pending duplicate work coalesces; submitted contexts must remain alive until execution. Terminated thread objects and stacks are retained pending explicit lifecycle/reclamation support.
 
 The loader's unexpected-return fallback executes HLT in a nonreturning loop. It is not a normal kernel shutdown path.
 
@@ -82,7 +82,7 @@ Service exit/fault becomes a retained failure record. Restart, discovery, reconn
 
 `Tests=Full` is the default in both Debug and Release. Integration cases and their private `constinit` fixtures live together under `Kernel/Tests/Integration/`; no separate `Fixtures/` directory is required. Tests retain objects that scheduler/diagnostic references may still need.
 
-`Tests=Core` omits integration translation units and historical user regression images. It retains the automatic system service and foundational boot/memory/object/scheduler verification. It is not a claim of a production kernel or a complete dedicated idle/reaping design. See [Development](Development.md) for the exact acceptance matrix.
+`Tests=Core` omits integration translation units and historical user regression images. It retains the automatic system service and foundational boot/memory/object/scheduler verification. It is not a claim of a production kernel or a complete thread reaping design. See [Development](Development.md) for the exact acceptance matrix.
 
 ## Next boundaries
 

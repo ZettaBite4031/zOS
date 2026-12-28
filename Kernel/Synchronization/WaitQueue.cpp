@@ -49,7 +49,7 @@ namespace Zos::Kernel::Synchronization {
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
         Scheduling::Thread* current = scheduler.CurrentThread();
-        if (current == nullptr || !Enqueue(*current))
+        if (!scheduler.IsLocal() || current == nullptr || scheduler.IsIdle(*current) || !Enqueue(*current))
             return SynchronizationError::InvalidState;
 
         const Scheduling::SchedulerBlockError block_error = scheduler.BlockCurrent();
@@ -97,6 +97,7 @@ namespace Zos::Kernel::Synchronization {
 
     SynchronizationError WaitQueue::WakeOneLocked(Scheduling::Scheduler& scheduler, Scheduling::Thread*& woken) noexcept {
         woken = nullptr;
+        if (!scheduler.IsLocal()) return SynchronizationError::InvalidDependency;
         if (m_Count == 0) {
             if (m_Head != nullptr || m_Tail != nullptr)
                 return SynchronizationError::QueueCorrupted;

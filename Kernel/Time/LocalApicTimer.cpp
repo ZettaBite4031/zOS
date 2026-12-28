@@ -198,8 +198,8 @@ namespace Zos::Kernel::Time {
         }
 
         /*
-         * Leave the periodic timer and IF enabled. EnterRuntime() can now use
-         * HLT as the kernel's idle loop and be awakened by the timer.
+         * Leave the periodic timer and IF enabled for scheduler preemption
+         * and wakeups of the dedicated idle context.
          */
         __asm__ volatile("sti" ::: "memory");
 
@@ -209,6 +209,15 @@ namespace Zos::Kernel::Time {
 
         Diagnostics::Write("[zOS/Timer] Interrupt delivery verified.\n");
 
+        return true;
+    }
+
+    bool LocalApicTimer::BindTickWork(TickWork function, void* context) noexcept {
+        if (!m_Initialized || m_TickWork != nullptr || function == nullptr ||
+            Architecture::AMD64::InterruptsEnabled() || Architecture::AMD64::CurrentProcessor() != m_Processor)
+            return false;
+        m_TickWorkContext = context;
+        m_TickWork = function;
         return true;
     }
 
@@ -239,6 +248,9 @@ namespace Zos::Kernel::Time {
          */
         if (current != nullptr && current->LocalScheduler != nullptr && current->LocalScheduler->IsInitialized())
             Synchronization::Timer::Poll(now, *current->LocalScheduler);
+
+        if (timer->m_TickWork != nullptr && current == timer->m_Processor)
+            timer->m_TickWork(timer->m_TickWorkContext);
 
         /*
         * Timer delivery verification occurs before preemption is enabled,

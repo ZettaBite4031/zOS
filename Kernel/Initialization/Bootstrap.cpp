@@ -36,7 +36,8 @@ namespace Zos::Kernel::Initialization {
 #else
             Diagnostics::Write("[zOS/Tests] Core profile: integration suite omitted.\n");
 #endif
-            Runtime::Enter(runtime.Services.Manager);
+            Runtime::Enter(runtime.PermanentRuntime, runtime.Services.Manager, runtime.Processes.KernelProcess,
+                runtime.Memory, runtime.Scheduling, runtime.Time.Timer);
         }
     }
 

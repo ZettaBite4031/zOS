@@ -31,6 +31,7 @@ def make_plan(root: Path, args) -> tuple[Task, ...]:
             ("BootPackage", "Boot package", ()),
             ("DriverSelection", "Driver and device contracts", ()),
             ("PciResources", "PCI, DMA and IOMMU", ()),
+            ("SchedulerRuntime", "Scheduler and deferred runtime", ()),
         ):
             host(key, name, py, root / f"Tools/Test{key}.py", *options, *compiler, requires=("Syntax",))
     if args.host_only:

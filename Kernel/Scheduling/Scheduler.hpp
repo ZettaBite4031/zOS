@@ -10,6 +10,7 @@ namespace Zos::Kernel::Scheduling {
         InvalidDependency,
         ProcessorAlreadyBound,
         CurrentThreadInvalid,
+        InvalidIdleThread,
     };
 
     enum class SchedulerRegistrationError : Uint32 {
@@ -66,7 +67,7 @@ namespace Zos::Kernel::Scheduling {
         Scheduler(const Scheduler&) = delete;
         Scheduler& operator=(const Scheduler&) = delete;
 
-        [[nodiscard]] SchedulerInitializationError Initialize(Architecture::AMD64::ProcessorLocal& processor) noexcept;
+        [[nodiscard]] SchedulerInitializationError Initialize(Architecture::AMD64::ProcessorLocal& processor, Thread& idle) noexcept;
 
         [[nodiscard]] SchedulerRegistrationError RegisterThread(Thread& thread) noexcept;
 
@@ -92,8 +93,8 @@ namespace Zos::Kernel::Scheduling {
 
         /*
          * Removes the current Running thread from the runnable set until a
-         * WaitQueue wakes it. IF must be clear and another Ready thread must
-         * exist because zOS does not yet have a dedicated idle thread.
+         * WaitQueue wakes it. IF must be clear. The idle thread is the fallback
+         * when no ordinary thread is ready.
          */
         [[nodiscard]] SchedulerBlockError BlockCurrent() noexcept;
 
@@ -113,6 +114,11 @@ namespace Zos::Kernel::Scheduling {
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] bool PreemptionEnabled() const noexcept { return m_PreemptionEnabled; }
+        [[nodiscard]] bool IsLocal() const noexcept;
+        [[nodiscard]] bool IsIdle(const Thread& thread) const noexcept { return &thread == m_Idle; }
+        [[nodiscard]] Uint64 IdleDispatchCount() const noexcept { return m_IdleDispatchCount; }
+        // Consistency check at stable boundaries, not during a staged transfer.
+        [[nodiscard]] bool Validate() const noexcept;
 
         [[nodiscard]] Thread* CurrentThread() noexcept {
             return m_Processor != nullptr ? m_Processor->CurrentThread : nullptr;
@@ -138,8 +144,15 @@ namespace Zos::Kernel::Scheduling {
     private:
         [[nodiscard]] bool EnqueueReady(Thread& thread) noexcept;
         [[nodiscard]] Thread* DequeueReady() noexcept;
+        [[nodiscard]] bool ReadyQueueEndpointsValid() const noexcept;
+        [[nodiscard]] bool ReadyCandidate(const Thread& thread) const noexcept;
+        [[nodiscard]] bool RunningCandidate(const Thread& thread, bool waiting = false) const noexcept;
+        [[nodiscard]] Thread* SelectNext() noexcept;
+        [[nodiscard]] SchedulerYieldError Rotate(bool preempt) noexcept;
+        void VerifyResume(const Thread& thread, ThreadSwitchError error) const noexcept;
 
         Architecture::AMD64::ProcessorLocal* m_Processor{};
+        Thread* m_Idle{};
 
         Thread* m_ReadyHead{};
         Thread* m_ReadyTail{};
@@ -149,6 +162,7 @@ namespace Zos::Kernel::Scheduling {
         Uint64 m_SwitchCount{};
         Uint64 m_PreemptionCount{};
         Uint64 m_TerminationCount{};
+        Uint64 m_IdleDispatchCount{};
 
         bool m_PreemptionEnabled{};
         bool m_Initialized{};

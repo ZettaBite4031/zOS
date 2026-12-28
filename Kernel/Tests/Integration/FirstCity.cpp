@@ -213,6 +213,18 @@ namespace Zos::Kernel::Tests::Integration::FirstCity {
             Diagnostics::Write("[zOS/City] Independent normal exit verified.\n");
             Diagnostics::Write("[zOS/City] Fatal CPL3 page fault isolated.\n");
             Diagnostics::Write("[zOS/City] Third process continued under timer preemption.\n");
+            surviving->Arm = RetireSurvivor;
+            const auto retirement_start = runtime.Time.Clock.Nanoseconds();
+            while (g_Fixture.Survivor.MainThread().State() != Scheduling::ThreadState::Terminated) {
+                if (runtime.Time.Clock.Nanoseconds() - retirement_start > TimeoutNanoseconds)
+                    Diagnostics::Fatal("City", "survivor retirement timed out");
+                __asm__ volatile("pause" ::: "memory");
+            }
+            const auto& survivor_exit = g_Fixture.Survivor.ProcessObject().ExitRecord();
+            if (!survivor_exit.Valid || survivor_exit.ThreadId != SurvivorTid ||
+                survivor_exit.Status != static_cast<Uint32>(ExitStatus) ||
+                g_Fixture.Survivor.ProcessObject().State() != Processes::ProcessState::Terminated)
+                Diagnostics::Fatal("City", "survivor retirement did not complete normally");
             Diagnostics::Write("[zOS/City] First City verified.\n");
         }
     }

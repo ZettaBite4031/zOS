@@ -37,6 +37,9 @@ REQUIRED = (
     "[zOS/Step31C] Translated DMA, cross-domain denial, and revocation verified.",
     "[zOS/Step32] Device interface publication, versioning, and dispatch verified.",
     "[zOS/IOMMU] VT-d translation active; two isolated EDU requesters.",
+    "[zOS/Scheduler] Dedicated idle context initialized.",
+    "[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.",
+    "[zOS/Runtime] Bootstrap retired; IRQ-submitted supervision slept and woke repeatedly.",
     "[zOS/Kernel] Permanent kernel runtime entered.",
 )
 CORE_REQUIRED = (
@@ -48,6 +51,9 @@ CORE_REQUIRED = (
     "[zOS/Service] Service readiness handshake verified.",
     "[zOS/Tests] Core profile: integration suite omitted.",
     "[zOS/IOMMU] DMAR absent; untranslated fixture DMA only.",
+    "[zOS/Scheduler] Dedicated idle context initialized.",
+    "[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.",
+    "[zOS/Runtime] Bootstrap retired; IRQ-submitted supervision slept and woke repeatedly.",
     "[zOS/Kernel] Permanent kernel runtime entered.",
 )
 

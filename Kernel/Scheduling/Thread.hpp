@@ -16,6 +16,8 @@ namespace Zos::Kernel::Synchronization {
 }
 
 namespace Zos::Kernel::Scheduling {
+    class Scheduler;
+
     using ThreadId = Uint64;
     using ThreadEntry = void(*)(void* context) noexcept;
 
@@ -143,6 +145,7 @@ namespace Zos::Kernel::Scheduling {
 
         Architecture::AMD64::ThreadContext m_Context{};
 
+        Scheduler* m_Scheduler{};
         Thread* m_ReadyNext{};
         Thread* m_WaitNext{};
         Synchronization::WaitQueue* m_WaitQueue{};

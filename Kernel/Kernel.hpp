@@ -10,6 +10,7 @@
 #include <Kernel/Scheduling/SchedulerState.hpp>
 #include <Kernel/Userspace/Userspace.hpp>
 #include <Kernel/Services/Services.hpp>
+#include <Kernel/Runtime/Entry.hpp>
 
 namespace Zos::Kernel {
     /*
@@ -31,5 +32,6 @@ namespace Zos::Kernel {
         Scheduling::State Scheduling{};
         Userspace::State Userspace{};
         Services::State Services{};
+        Runtime::State PermanentRuntime{};
     };
 }

@@ -106,6 +106,22 @@ class SmokeVerdictTests(unittest.TestCase):
         self.assertTrue(outcome.missing)
         self.assertIn("missing milestones", outcome.reason)
 
+    def test_runtime_requires_iv_c_evidence(self):
+        for profile, iommu in (("Full", True), ("Full", False), ("Core", False)):
+            for missing in (
+                "[zOS/Scheduler] Dedicated idle context initialized.",
+                "[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.",
+                "[zOS/Runtime] Bootstrap retired; IRQ-submitted supervision slept and woke repeatedly.",
+            ):
+                with self.subTest(profile=profile, iommu=iommu, missing=missing):
+                    monitor = BootMonitor(Boot("Debug", profile, iommu, 0))
+                    for line in self.transcript(profile, iommu).splitlines():
+                        if line != missing:
+                            monitor.line(line, 1)
+                    self.assertEqual(monitor.missing, (missing,))
+                    self.assertTrue(monitor.error)
+                    self.assertIsNone(monitor.completed_at)
+
     def test_completion_is_early_and_observation_is_separate(self):
         start = time.monotonic()
         outcome, content, _ = self.child(f"import signal; print({self.transcript()!r}, end='', flush=True); signal.pause()", timeout=3)

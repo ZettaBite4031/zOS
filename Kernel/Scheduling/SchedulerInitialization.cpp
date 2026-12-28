@@ -11,6 +11,25 @@ namespace Zos::Kernel::Scheduling {
         using namespace Architecture::AMD64;
 
         inline constexpr ThreadId BootstrapThreadId{ 0 };
+        inline constexpr ThreadId IdleThreadId{ 0xFFFFFFFFFFFFFFFEULL };
+
+        [[noreturn]] void IdleEntry(void* argument) noexcept {
+            auto& scheduler = *static_cast<Scheduler*>(argument);
+            for (;;) {
+                __asm__ volatile("cli" ::: "memory");
+                if (!scheduler.IsLocal() || scheduler.CurrentThread() == nullptr ||
+                    !scheduler.IsIdle(*scheduler.CurrentThread()) || !scheduler.Validate())
+                    Diagnostics::Fatal("Scheduler", "idle context lost ownership");
+
+                if (scheduler.ReadyCount() != 0) {
+                    const auto error = scheduler.Yield();
+                    if (error != SchedulerYieldError::Success) Diagnostics::Fatal("Scheduler", Scheduler::Describe(error));
+                    continue;
+                }
+                // The STI interrupt shadow closes the check-to-HLT wake race.
+                __asm__ volatile("sti; hlt" ::: "memory");
+            }
+        }
 
         void InitializeBootstrapThread(KernelRuntime& runtime) noexcept {
             const auto error = runtime.Scheduling.BootstrapThread.InitializeBootstrap(BootstrapThreadId, runtime.Processes.KernelProcess, runtime.Memory.PrimaryStack);
@@ -45,9 +64,19 @@ namespace Zos::Kernel::Scheduling {
                 processor->CurrentThread != &runtime.Scheduling.BootstrapThread)
                 Diagnostics::Fatal("Scheduler", "bootstrap processor state is invalid during scheduler initialization");
 
-            const auto error = runtime.Scheduling.BootstrapScheduler.Initialize(runtime.Platform.BootstrapProcessor);
+            auto& idle = runtime.Scheduling.IdleThread;
+            auto& scheduler = runtime.Scheduling.BootstrapScheduler;
+            const auto idle_error = idle.InitializeKernel(IdleThreadId, runtime.Processes.KernelProcess, &IdleEntry, &scheduler,
+                runtime.Memory.Physical, runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap, 8);
+            if (idle_error != ThreadInitializationError::Success) Diagnostics::Fatal("Thread", Thread::Describe(idle_error));
+            const auto error = scheduler.Initialize(runtime.Platform.BootstrapProcessor, idle);
             if (error != SchedulerInitializationError::Success)
                 Diagnostics::Fatal("Scheduler", Scheduler::Describe(error));
+
+            if (scheduler.ReadyCount() != 0 || !scheduler.Validate() ||
+                scheduler.RegisterThread(idle) != SchedulerRegistrationError::InvalidThread)
+                Diagnostics::Fatal("Scheduler", "idle thread was published as ordinary work");
+            Diagnostics::Write("[zOS/Scheduler] Dedicated idle context initialized.\n");
 
             SelfTest::RegisterWorker(runtime);
 

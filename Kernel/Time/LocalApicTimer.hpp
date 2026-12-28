@@ -17,6 +17,8 @@ namespace Zos::Kernel::Time {
         HandlerRegistrationFailed,
     };
 
+    using TickWork = void(*)(void*) noexcept;
+
     class LocalApicTimer final {
     public:
         constexpr LocalApicTimer() noexcept = default;
@@ -33,6 +35,10 @@ namespace Zos::Kernel::Time {
          * with the periodic timer running.
          */
         [[nodiscard]] bool EnableAndVerifyInterruptDelivery() noexcept;
+
+        // One permanent, nonblocking publisher invoked in BSP IRQ context.
+        // Only bind after initialization with IF clear; context must outlive timer.
+        [[nodiscard]] bool BindTickWork(TickWork function, void* context) noexcept;
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] Uint64 FrequencyHz() const noexcept { return m_FrequencyHz; }
@@ -65,6 +71,8 @@ namespace Zos::Kernel::Time {
         volatile bool m_ProcessorLocalObserved{};
         volatile bool m_UserModeObserved{};
 
+        TickWork m_TickWork{};
+        void* m_TickWorkContext{};
         bool m_Initialized{};
 
         static LocalApicTimer* s_ActiveTimer;
