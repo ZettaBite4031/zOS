@@ -105,7 +105,17 @@ namespace {
         const auto resources = Interface(fixture);
         unsigned long long context{};
         assert((driver.AddDevice(&info, &resources, &context) == DriverStatus::Success) == success);
-        if (success) assert(driver.ProbeDevice(&info, context));
+        DeviceInterfaceSet interfaces{};
+        assert(driver.DescribeDevice(&info, context, &interfaces) == success);
+        if (success) {
+            assert(driver.ProbeDevice(&info, context) && interfaces.Count == 1);
+            assert(interfaces.Entries[0].Header.Type == DeviceInterfaceType::Diagnostic &&
+                interfaces.Entries[0].Header.Version == DiagnosticInterfaceVersion &&
+                interfaces.Entries[0].Header.Size == sizeof(DeviceInterface));
+            DiagnosticInformation result{};
+            assert(interfaces.Entries[0].QueryDiagnostic(context, &result) && result.ObjectId == id &&
+                result.Flags == (DiagnosticRegistersVerified | DiagnosticDmaVerified));
+        } else assert(interfaces.Count == 0);
         if (fixture.Timeout) {
             assert(fixture.Master && fixture.Allocated && fixture.Mapped && (fixture.Command & 1) != 0 && fixture.Transfers == 0);
         } else {

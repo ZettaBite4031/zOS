@@ -4,6 +4,7 @@
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/ELF.hpp>
 #include <Kernel/Executables/ImageValidation.hpp>
+#include <Kernel/Devices/Interfaces.hpp>
 
 namespace Zos::Kernel::Modules {
     namespace {
@@ -243,6 +244,7 @@ namespace Zos::Kernel::Modules {
             Require(memory.KernelAddresses.Release(m_Reservation) == VirtualAllocationError::Success, "Driver reservation rollback failed.");
 
         m_Context = {};
+        m_ExecutableCount = 0;
     }
 
     DriverImage::LoadResult DriverImage::Load(Memory::State& memory, ExecutableImageView image, ABI::DriverLog log) noexcept {
@@ -323,9 +325,15 @@ namespace Zos::Kernel::Modules {
         if (interface.Size != sizeof(interface) || interface.AbiVersion != ABI::DriverAbiVersion ||
             !executable(reinterpret_cast<Uint64>(interface.Probe)) ||
             (binds && (!executable(reinterpret_cast<Uint64>(interface.AddDevice)) ||
-                !executable(reinterpret_cast<Uint64>(interface.ProbeDevice)))) ||
-            (!binds && (interface.AddDevice != nullptr || interface.ProbeDevice != nullptr)))
+                !executable(reinterpret_cast<Uint64>(interface.ProbeDevice)) ||
+                (interface.DescribeDevice != nullptr && !executable(reinterpret_cast<Uint64>(interface.DescribeDevice))))) ||
+            (!binds && (interface.AddDevice != nullptr || interface.ProbeDevice != nullptr || interface.DescribeDevice != nullptr)))
             return fail(LoadResult::InvalidInterface);
+        for (Uint64 i = 0; i < layout.ProgramCount; i++) {
+            const auto& program = layout.Programs[i];
+            if (program.Type == ELF::ProgramType::Load && program.Flags == (ELF::Read | ELF::Execute) && program.FileSize != 0)
+                m_ExecutableRanges[m_ExecutableCount++] = { base + program.VirtualAddress, program.FileSize };
+        }
         m_Interface = interface;
         return LoadResult::Success;
     }
@@ -342,6 +350,29 @@ namespace Zos::Kernel::Modules {
 
     bool DriverImage::ProbeDevice(const ABI::PciDeviceInformation& information, unsigned long long context) const noexcept {
         return IsLoaded() && m_Interface.ProbeDevice != nullptr && m_Interface.ProbeDevice(&information, context);
+    }
+
+    bool DriverImage::IsExecutable(Uint64 address) const noexcept {
+        for (Uint32 i = 0; i < m_ExecutableCount; i++) {
+            const auto& range = m_ExecutableRanges[i];
+            if (address >= range.Base && address - range.Base < range.Length) return true;
+        }
+        return false;
+    }
+
+    bool DriverImage::DescribeDevice(const ABI::PciDeviceInformation& information, unsigned long long context, ABI::DeviceInterfaceSet& interfaces) const noexcept {
+        interfaces = {};
+        if (!IsLoaded() || m_Interface.AddDevice == nullptr) return false;
+        if (m_Interface.DescribeDevice == nullptr) return true;
+
+        ABI::DeviceInterfaceSet proposed{};
+        if (!m_Interface.DescribeDevice(&information, context, &proposed) ||
+            !Devices::ValidateInterfaces(proposed, [this](ABI::DeviceDiagnosticQuery query) noexcept {
+                return IsExecutable(reinterpret_cast<Uint64>(query));
+            })) return false;
+
+        interfaces = proposed;
+        return true;
     }
 
     bool DriverImage::VerifyLoadedProbe() const noexcept {

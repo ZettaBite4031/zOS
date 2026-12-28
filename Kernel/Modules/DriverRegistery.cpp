@@ -82,8 +82,21 @@ namespace Zos::Kernel::Modules {
             Require(resources.Close() && iommu.FaultFree(), "Device resource session or DMA fault");
             Require(memory.Physical.Statistics().FreePages == free_pages &&
                 memory.Physical.Statistics().AllocatedPages == allocated_pages, "Device DMA allocation leaked");
-            Require(added && driver.Image.ProbeDevice(device.Information(), context) &&
-                device.Bind(driver.Id(), context), "Device initialization rejected.");
+            Require(added && driver.Image.ProbeDevice(device.Information(), context), "Device initialization rejected.");
+            ABI::DeviceInterfaceSet interfaces{};
+#if ZOS_INTEGRATION_TESTS
+            interfaces.Count = ABI::MaximumDeviceInterfaces + 1;
+            const ABI::DeviceInterface* entry{};
+            Require(!device.Bind(driver.Id(), context, interfaces) && device.Driver() == 0 &&
+                !driver.Image.DescribeDevice(device.Information(), 0, interfaces) && interfaces.Count == 0 &&
+                device.QueryInterface(ABI::DeviceInterfaceType::Diagnostic, ABI::DiagnosticInterfaceVersion, entry) == Devices::InterfaceError::NotBound &&
+                entry == nullptr, "Rejected device interface publication changed binding");
+#endif
+            Require(driver.Image.DescribeDevice(device.Information(), context, interfaces) &&
+                device.Bind(driver.Id(), context, interfaces), "Device interface publication rejected.");
+#if ZOS_INTEGRATION_TESTS
+            Require(!device.Bind(driver.Id(), context, interfaces), "Device interface publication repeated");
+#endif
             bound++;
             Diagnostics::Write("[zOS/Devices] Bound device ");
             Diagnostics::WriteDecimal(device.Id());
@@ -129,6 +142,12 @@ namespace Zos::Kernel::Modules {
 #else
         Require(m_Count == 0 && bound == 0 && devices.Count() != 0, "Unexpected Core driver topology");
         Diagnostics::Write("[zOS/Drivers] Core profile: no boot drivers selected.\n");
+        for (Uint32 i = 0; i < devices.Count(); i++) {
+            ABI::DiagnosticInformation information{};
+            Require(devices.QueryDiagnostic(devices.At(i).Id(), information) == Devices::InterfaceError::NotBound &&
+                information.ObjectId == 0, "Unexpected Core device interface");
+        }
+        Diagnostics::Write("[zOS/Devices] Core profile: no device interfaces published.\n");
 #endif
     }
 

@@ -4,6 +4,12 @@
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Memory/Layout.hpp>
 
+#if ZOS_INTEGRATION_TESTS
+namespace Zos::Kernel::Tests::Integration {
+    void VerifyDeviceInterfaces(const Devices::DeviceManager&) noexcept;
+}
+#endif
+
 namespace Zos::Kernel::Boot {
     namespace {
         using namespace Memory;
@@ -67,6 +73,7 @@ namespace Zos::Kernel::Boot {
         auto* bytes = reinterpret_cast<volatile Uint8*>(direct.Value());
         for (Uint64 i = 0; i < span.SizeBytes(); i++) bytes[i] = 0;
         Require(drivers.VerifyLoadedProbes(devices), "Driver depends on reclaimed package bytes.");
+        Tests::Integration::VerifyDeviceInterfaces(devices);
         Require(memory.Physical.Release(reused) == PhysicalAllocationError::Success, "Package reuse probe leaked memory.");
 #endif
 

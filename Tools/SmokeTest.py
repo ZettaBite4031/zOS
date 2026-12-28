@@ -38,6 +38,7 @@ REQUIRED = (
     "[zOS/Step31A] PCI resources, device MMIO, and resource release verified.",
     "[zOS/Step31B] DMA allocation, bidirectional transfer, and release verified.",
     "[zOS/Step31C] Translated DMA, cross-domain denial, and revocation verified.",
+    "[zOS/Step32] Device interface publication, versioning, and dispatch verified.",
     "[zOS/IOMMU] VT-d translation active; two isolated EDU requesters.",
     "[zOS/Kernel] Permanent kernel runtime entered.",
 )
@@ -46,6 +47,7 @@ CORE_REQUIRED = (
     "[zOS/Step29] Native boot module package verified.",
     "[zOS/PCI] Discovery complete. Devices: ",
     "[zOS/Drivers] Core profile: no boot drivers selected.",
+    "[zOS/Devices] Core profile: no device interfaces published.",
     "[zOS/Service] Service readiness handshake verified.",
     "[zOS/Tests] Core profile: integration suite omitted.",
     "[zOS/IOMMU] DMAR absent; untranslated fixture DMA only.",

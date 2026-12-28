@@ -58,9 +58,30 @@ namespace {
         return device != nullptr && context != 0 && device->ObjectId == context && (device->Bars[2] & 7) == 4;
     }
 
+    bool QueryDiagnostic(unsigned long long context, DiagnosticInformation* result) noexcept {
+        if (result == nullptr || context == 0) return false;
+        result->ObjectId = context;
+        result->Flags = DiagnosticRegistersVerified;
+        result->Reserved = 0;
+        return true;
+    }
+
+    DeviceDiagnosticQuery volatile g_QueryDiagnostic{ &QueryDiagnostic };
+
+    bool DescribeDevice(const PciDeviceInformation* device, unsigned long long context, DeviceInterfaceSet* interfaces) noexcept {
+        if (interfaces == nullptr || !ProbeDevice(device, context)) return false;
+        interfaces->Entries[0].Header.Type = DeviceInterfaceType::Diagnostic;
+        interfaces->Entries[0].Header.Version = DiagnosticInterfaceVersion;
+        interfaces->Entries[0].Header.Size = sizeof(DeviceInterface);
+        interfaces->Entries[0].QueryDiagnostic = g_QueryDiagnostic;
+        interfaces->Count = 1;
+        return true;
+    }
+
     DriverProbe volatile g_Probe{ &Probe };
     DriverAddDevice volatile g_AddDevice{ &AddDevice };
     DriverProbeDevice volatile g_ProbeDevice{ &ProbeDevice };
+    DriverDescribeDevice volatile g_DescribeDevice{ &DescribeDevice };
 }
 
 extern "C" Zos::ABI::DriverStatus DriverEntry(const Zos::ABI::DriverContext* context, Zos::ABI::DriverInterface* interface) noexcept {
@@ -70,6 +91,12 @@ extern "C" Zos::ABI::DriverStatus DriverEntry(const Zos::ABI::DriverContext* con
         context->AbiVersion != DriverAbiVersion || context->Log == nullptr ||
         !context->Log("[zOS/PciTest] Driver entry reached.\n")) return DriverStatus::Rejected;
 
-    *interface = { .Probe = g_Probe, .AddDevice = g_AddDevice, .ProbeDevice = g_ProbeDevice };
+    interface->Size = sizeof(DriverInterface);
+    interface->AbiVersion = DriverAbiVersion;
+    interface->Probe = g_Probe;
+    interface->AddDevice = g_AddDevice;
+    interface->ProbeDevice = g_ProbeDevice;
+    interface->DescribeDevice = g_DescribeDevice;
+
     return DriverStatus::Success;
 }

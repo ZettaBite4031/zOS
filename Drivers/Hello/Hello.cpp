@@ -22,6 +22,12 @@ extern "C" Zos::ABI::DriverStatus DriverEntry(const Zos::ABI::DriverContext* con
     if (!context->Log("[zOS/Hello] Driver entry reached.\n"))
         return DriverStatus::Rejected;
 
-    *interface = { .Probe = g_Probe };
+    interface->Size = sizeof(DriverInterface);
+    interface->AbiVersion = DriverAbiVersion;
+    interface->Probe = g_Probe;
+    interface->AddDevice = nullptr;
+    interface->ProbeDevice = nullptr;
+    interface->DescribeDevice = nullptr;
+    
     return DriverStatus::Success;
 }

@@ -1,9 +1,11 @@
 #pragma once
 
+#include <ABI/Devices.hpp>
+
 namespace Zos::ABI {
     inline constexpr unsigned long long DriverMagic{ 0x5A4F535359533031ULL };
     inline constexpr unsigned int DriverDescriptorProgramType{ 0x6F5A4F53 };
-    inline constexpr unsigned int DriverAbiVersion{ 4 };
+    inline constexpr unsigned int DriverAbiVersion{ 5 };
     inline constexpr unsigned long long DriverProbeValue{ 0x5A4F53535953ULL };
 
     enum class DriverMatch : unsigned int {
@@ -87,6 +89,7 @@ namespace Zos::ABI {
     using DriverProbe = unsigned long long (*)() noexcept;
     using DriverAddDevice = DriverStatus (*)(const PciDeviceInformation*, const DeviceResources*, unsigned long long*) noexcept;
     using DriverProbeDevice = bool (*)(const PciDeviceInformation*, unsigned long long) noexcept;
+    using DriverDescribeDevice = bool (*)(const PciDeviceInformation*, unsigned long long, DeviceInterfaceSet*) noexcept;
 
     struct DriverContext final {
         unsigned int Size{ sizeof(DriverContext) };
@@ -100,6 +103,7 @@ namespace Zos::ABI {
         DriverProbe Probe{};
         DriverAddDevice AddDevice{};
         DriverProbeDevice ProbeDevice{};
+        DriverDescribeDevice DescribeDevice{};
     };
 
     using DriverEntry =  DriverStatus (*)(const DriverContext*, DriverInterface*) noexcept;
@@ -110,5 +114,5 @@ namespace Zos::ABI {
     static_assert(sizeof(DmaBuffer) == 24);
     static_assert(sizeof(DeviceResources) == 80);
     static_assert(sizeof(DriverContext) == 16);
-    static_assert(sizeof(DriverInterface) == 32);
+    static_assert(sizeof(DriverInterface) == 40);
 }

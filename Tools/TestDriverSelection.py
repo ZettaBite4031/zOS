@@ -25,11 +25,13 @@ def main() -> int:
         for optimization in ("-O0", "-O2"):
             executable = Path(temporary) / f"drivers{optimization}"
             command = [*shlex.split(args.cxx), "-std=c++23", optimization, "-Wall", "-Wextra", "-Wpedantic", "-Werror",
-                       "-fsanitize=undefined,bounds", "-fno-sanitize-recover=all", "-I", str(ROOT),
-                       str(ROOT / "Tools/Tests/DriverSelection.cpp"), "-o", str(executable)]
-            subprocess.run(command, check=True)
+                       "-fsanitize=undefined,bounds", "-fno-sanitize-recover=all", "-I", str(ROOT)]
+            subprocess.run([*command, str(ROOT / "Tools/Tests/DriverSelection.cpp"), "-o", str(executable)], check=True)
             print(f"{optimization}:", flush=True)
             subprocess.run([str(executable)], check=True)
+            interfaces = Path(temporary) / f"interfaces{optimization}"
+            subprocess.run([*command, str(ROOT / "Tools/Tests/InterfaceContracts.cpp"), "-o", str(interfaces)], check=True)
+            subprocess.run([str(interfaces)], check=True)
     return 0
 
 

@@ -20,6 +20,7 @@ namespace Zos::Kernel::Modules {
 
         [[nodiscard]] bool AddDevice(const ABI::PciDeviceInformation& information, const ABI::DeviceResources& resources, unsigned long long& context) const noexcept;
         [[nodiscard]] bool ProbeDevice(const ABI::PciDeviceInformation& information, unsigned long long context) const noexcept;
+        [[nodiscard]] bool DescribeDevice(const ABI::PciDeviceInformation& information, unsigned long long context, ABI::DeviceInterfaceSet& interfaces) const noexcept;
 
         [[nodiscard]] bool IsLoaded() const noexcept { return m_Interface.Probe != nullptr; }
 
@@ -36,6 +37,16 @@ namespace Zos::Kernel::Modules {
         [[nodiscard]] LoadResult Load(Memory::State& memory, Executables::ExecutableImageView image, ABI::DriverLog log) noexcept;
         void Rollback(Memory::State& memory) noexcept;
 
+        struct ExecutableRange final {
+            Memory::Uint64 Base{};
+            Memory::Uint64 Length{};
+        };
+
+        [[nodiscard]] bool IsExecutable(Memory::Uint64 address) const noexcept;
+
+        ExecutableRange m_ExecutableRanges[16]{};
+        Memory::Uint32 m_ExecutableCount{};
+        
         Memory::VirtualReservation m_Reservation{};
         Memory::PhysicalAllocation m_Backing{};
         inline static constexpr Memory::Uint64 MaximumPages{ 256 };
