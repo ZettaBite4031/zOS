@@ -52,6 +52,8 @@ def main() -> int:
             for tests in dict.fromkeys(args.tests):
                 run(sys.executable, ROOT / "Build.py", "build", "verify", f"Configuration={configuration}", f"Tests={tests}", f"-j{args.jobs}")
                 run(sys.executable, ROOT / "Tools/SmokeTest.py", "--skip-build", "--configuration", configuration, "--tests", tests, "--timeout", args.timeout)
+                if tests == "Full":
+                    run(sys.executable, ROOT / "Tools/SmokeTest.py", "--skip-build", "--configuration", configuration, "--tests", tests, "--timeout", args.timeout, "--without-iommu")
     except (OSError, SyntaxError, subprocess.CalledProcessError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1

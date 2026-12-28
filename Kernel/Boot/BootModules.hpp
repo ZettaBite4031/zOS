@@ -5,5 +5,5 @@
 #include <Kernel/Modules/DriverRegistry.hpp>
 
 namespace Zos::Kernel::Boot {
-    void InitializeModules(Context& context, Memory::State& memory, Modules::DriverRegistry& drivers, Devices::DeviceManager& devices, const Time::MonotonicClock& clock) noexcept;
+    void InitializeModules(Context& context, Memory::State& memory, Modules::DriverRegistry& drivers, Devices::DeviceManager& devices, const Time::MonotonicClock& clock, Platform::IOMMU::Remapper& iommu) noexcept;
 }

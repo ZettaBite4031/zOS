@@ -5,11 +5,12 @@
 namespace Zos::Kernel::Devices {
     using namespace Memory;
 
-    bool ResourceSession::Initialize(State& memory, const Device& device, const Time::MonotonicClock& clock) noexcept {
+    bool ResourceSession::Initialize(State& memory, const Device& device, const Time::MonotonicClock& clock, Platform::IOMMU::Remapper& iommu) noexcept {
         if (m_Device != nullptr || !clock.IsInitialized() || !device.ResourcesReady() || !m_Configuration.Initialize(memory, device)) return false;
         m_Memory = &memory;
         m_Device = &device;
         m_Clock = &clock;
+        m_Iommu = &iommu;
         return true;
     }
 
@@ -118,15 +119,16 @@ namespace Zos::Kernel::Devices {
         m_Device = nullptr;
         m_Memory = nullptr;
         m_Clock = nullptr;
+        m_Iommu = nullptr;
         return closed && !leaked && !dma_leaked;
     }
 
     bool ResourceSession::AllocateDMA(Uint32 pages, Uint64 maximum_address, ABI::DmaBuffer& buffer) noexcept {
         if (m_Device == nullptr || !m_Mapping.IsMapped() || m_BusMaster) return false;
         const auto& info = m_Device->Information();
-        // Until translation and general DMA capabilities exist, only EDU may bus-master.
+        // DMA remains restricted to the admitted EDU fixtures.
         if (info.VendorId != 0x1234 || info.DeviceId != 0x11E8 || maximum_address > 0x0FFFFFFF) return false;
-        return m_Dma.Allocate(*m_Memory, pages, maximum_address, buffer);
+        return m_Dma.Allocate(*m_Memory, *m_Iommu, *m_Device, pages, maximum_address, buffer);
     }
 
     bool ResourceSession::SetBusMaster(bool enabled) noexcept {

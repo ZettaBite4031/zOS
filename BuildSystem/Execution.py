@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from Toolchain import Toolchain
 
-def CreateQemuCommand(repo_root: Path, toolchain: Toolchain, config: str, arch: str, *, debug: bool = False, gdb_port: int = 1234, tests: str = "Full") -> list[str]:
+def CreateQemuCommand(repo_root: Path, toolchain: Toolchain, config: str, arch: str, *, debug: bool = False, gdb_port: int = 1234, tests: str = "Full", iommu: bool = True) -> list[str]:
     if tests not in {"Full", "Core"}:
         raise ValueError("Tests must be Full or Core.")
     output_directory = repo_root / "Output" / config / arch
@@ -58,10 +58,12 @@ def CreateQemuCommand(repo_root: Path, toolchain: Toolchain, config: str, arch: 
     ]
 
     if tests == "Full":
+        if iommu:
+            command.extend(["-device", "intel-iommu,intremap=off,caching-mode=on,aw-bits=39"])
         command.extend([
             "-device", "edu,id=edu0",
             "-device", "pcie-pci-bridge,id=testbridge,bus=pcie.0",
-            "-device", "edu,id=edu1,bus=testbridge",
+            "-device", "edu,id=edu1",
             "-device", "pci-testdev,id=pcitest,bus=testbridge,membar=64M",
         ])
 

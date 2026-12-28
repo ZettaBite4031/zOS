@@ -37,6 +37,8 @@ REQUIRED = (
     "[zOS/Step30] PCI discovery, dependency ordering, and native device binding verified.",
     "[zOS/Step31A] PCI resources, device MMIO, and resource release verified.",
     "[zOS/Step31B] DMA allocation, bidirectional transfer, and release verified.",
+    "[zOS/Step31C] Translated DMA, cross-domain denial, and revocation verified.",
+    "[zOS/IOMMU] VT-d translation active; two isolated EDU requesters.",
     "[zOS/Kernel] Permanent kernel runtime entered.",
 )
 CORE_REQUIRED = (
@@ -46,17 +48,26 @@ CORE_REQUIRED = (
     "[zOS/Drivers] Core profile: no boot drivers selected.",
     "[zOS/Service] Service readiness handshake verified.",
     "[zOS/Tests] Core profile: integration suite omitted.",
+    "[zOS/IOMMU] DMAR absent; untranslated fixture DMA only.",
     "[zOS/Kernel] Permanent kernel runtime entered.",
 )
 
 
-def EvaluateBoot(output: str, return_code: int | None, tests: str = "Full") -> tuple[str, ...]:
+def EvaluateBoot(output: str, return_code: int | None, tests: str = "Full", iommu: bool = True) -> tuple[str, ...]:
     errors = []
     if return_code is not None:
         errors.append(f"QEMU exited unexpectedly with status {return_code}")
     if "FATAL:" in output:
         errors.append("kernel fatal diagnostic")
     required = REQUIRED if tests == "Full" else CORE_REQUIRED
+    if tests == "Full" and not iommu:
+        required = tuple(marker for marker in required if not marker.startswith(("[zOS/Step31C]", "[zOS/IOMMU] VT-d translation active"))) + (
+            "[zOS/IOMMU] DMAR absent; untranslated fixture DMA only.",
+        )
+        if "[zOS/Step31C]" in output:
+            errors.append("unexpected translated DMA milestone")
+    if (tests == "Core" or not iommu) and "[zOS/IOMMU] VT-d translation active" in output:
+        errors.append("unexpected VT-d activation")
     missing = [marker for marker in required if marker not in output]
     if missing:
         errors.append("missing milestones: " + ", ".join(missing))
@@ -98,6 +109,7 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=30.0)
     parser.add_argument("--log", type=Path, help="complete boot log; defaults to the selected output profile")
     parser.add_argument("--skip-build", action="store_true", help="use an already-built matching configuration/profile")
+    parser.add_argument("--without-iommu", action="store_true", help="exercise untranslated Full DMA")   
     args = parser.parse_args()
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("timeout must be finite and positive")
@@ -111,15 +123,15 @@ def main() -> int:
     if not variables.exists():
         variables.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(toolchain.OvmfVariablesTemplate, variables)
-    command = CreateQemuCommand(ROOT, toolchain, args.configuration, "AMD64", tests=args.tests)
+    command = CreateQemuCommand(ROOT, toolchain, args.configuration, "AMD64", tests=args.tests, iommu=not args.without_iommu)
     command[command.index("-display") + 1] = "none"
-    print(f"Running {args.configuration}/{args.tests} headless smoke test...", flush=True)
+    print(f"Running {args.configuration}/{args.tests} headless smoke test ({'untranslated' if args.without_iommu or args.tests == 'Core' else 'VT-d'})...", flush=True)
     output, return_code = RunBoot(command, ROOT, args.timeout)
-    log = args.log or staged / "Smoke" / "Boot.log"
+    log = args.log or staged / "Smoke" / ("Boot-Untranslated.log" if args.without_iommu else "Boot.log")
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(output, encoding="utf-8")
     print(output[-16000:], end="" if output.endswith("\n") else "\n")
-    errors = EvaluateBoot(output, return_code, args.tests)
+    errors = EvaluateBoot(output, return_code, args.tests, not args.without_iommu)
     for error in errors:
         print(f"FAIL: {error}", file=sys.stderr)
     print(f"Complete boot log: {log}")

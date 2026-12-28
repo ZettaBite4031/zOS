@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test PCI resource decoding, DMA ranges, and the EDU driver on the host."""
+"""Test PCI resources, DMA, EDU, and remapping table formats on the host."""
 from __future__ import annotations
 
 import argparse
@@ -33,6 +33,9 @@ def main() -> int:
             subprocess.run([*command, str(ROOT / "Tools/Tests/DmaTransfers.cpp"), str(ROOT / "Drivers/Edu/Edu.cpp"),
                             "-o", str(dma)], check=True)
             subprocess.run([str(dma)], check=True)
+            iommu = Path(temporary) / f"iommu{optimization}"
+            subprocess.run([*command, str(ROOT / "Tools/Tests/IommuTables.cpp"), "-o", str(iommu)], check=True)
+            subprocess.run([str(iommu)], check=True)
     return 0
 
 

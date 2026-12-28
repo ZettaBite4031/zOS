@@ -8,7 +8,7 @@ namespace Zos::Kernel::Devices {
     // A synchronous resource lease. No raw register pointer crosses the driver ABI.
     class ResourceSession final {
     public:
-        [[nodiscard]] bool Initialize(Memory::State& memory, const Device& device, const Time::MonotonicClock& clock) noexcept;
+        [[nodiscard]] bool Initialize(Memory::State& memory, const Device& device, const Time::MonotonicClock& clock, Platform::IOMMU::Remapper& iommu) noexcept;
         [[nodiscard]] ABI::DeviceResources Interface() noexcept;
         [[nodiscard]] bool Close() noexcept;
 
@@ -29,6 +29,7 @@ namespace Zos::Kernel::Devices {
         ABI::ResourceInformation m_Resource{};
         Memory::VirtualAddress m_RegisterBase{};
         const Time::MonotonicClock* m_Clock{};
+        Platform::IOMMU::Remapper* m_Iommu{};
         DmaAllocation m_Dma{};
         bool m_BusMaster{};
     };

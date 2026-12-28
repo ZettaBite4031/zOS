@@ -74,6 +74,16 @@ class SmokeVerdictTests(unittest.TestCase):
         self.assertEqual(Smoke.EvaluateBoot(core, None, "Core"), ())
         self.assertTrue(Smoke.EvaluateBoot(core, None, "Full"))
 
+    def test_dma_modes_require_distinct_milestones(self):
+        translated = "\n".join(Smoke.REQUIRED)
+        untranslated = "\n".join(marker for marker in Smoke.REQUIRED
+                                 if not marker.startswith(("[zOS/Step31C]", "[zOS/IOMMU] VT-d translation active")))
+        untranslated += "\n[zOS/IOMMU] DMAR absent; untranslated fixture DMA only."
+        self.assertEqual(Smoke.EvaluateBoot(translated, None, "Full", True), ())
+        self.assertEqual(Smoke.EvaluateBoot(untranslated, None, "Full", False), ())
+        self.assertTrue(Smoke.EvaluateBoot(translated, None, "Full", False))
+        self.assertTrue(Smoke.EvaluateBoot(untranslated, None, "Full", True))
+
     def test_timeout_must_be_finite_and_positive(self):
         for value in ("nan", "inf", "0", "-1"):
             with self.subTest(value=value), patch.object(sys, "argv", ["SmokeTest.py", f"--timeout={value}"]), patch("sys.stderr"):
