@@ -3,7 +3,7 @@
 #include <Kernel/Memory/Memory.hpp>
 
 namespace Zos::Kernel {
-    enum class UserFaultKind : Memory::Uint8 {
+    enum class UserFaultKind : Uint8 {
         InvalidOpcode,
         GeneralProtection,
         PageFault,
@@ -11,14 +11,14 @@ namespace Zos::Kernel {
         ProcessorException,
     };
 
-    enum class UserFaultAccess : Memory::Uint8 {
+    enum class UserFaultAccess : Uint8 {
         Unknown,
         Read,
         Write,
         Execute,
     };
 
-    enum class UserFaultReason : Memory::Uint8 {
+    enum class UserFaultReason : Uint8 {
         Unknown,
         NonPresent,
         ProtectionViolation,
@@ -38,8 +38,8 @@ namespace Zos::Kernel {
 
         Memory::VirtualAddress Address{};
         Memory::VirtualAddress InstructionPointer{};
-        Memory::Uint64 ArchitectureCode{};
-        Memory::Uint64 ArchitectureVector{};
+        Uint64 ArchitectureCode{};
+        Uint64 ArchitectureVector{};
 
         bool AddressValid{};
         bool ReservedBitViolation{};

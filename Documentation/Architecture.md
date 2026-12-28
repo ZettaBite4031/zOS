@@ -6,7 +6,9 @@ This document describes the native kernel through **Step 26 and the Era III clea
 
 zOS is an independent, NT-inspired operating system. Its native process, object, memory, scheduling, and service model is the foundation; later Windows/Linux compatibility translates onto those facilities.
 
-`KernelRuntime` is the permanent ownership root for boot, memory, architecture, platform, time, processes, scheduling, userspace, and services. It keeps subsystem state alive; ordinary code receives explicit dependencies rather than using it as a service locator. Files represent concepts and directories represent subsystem ownership. Keep both giant catch-all files and pattern-driven tiny abstractions out of the design.
+`KernelRuntime` is the permanent ownership root for boot, memory, architecture, platform, time, processes, scheduling, userspace, and services. It keeps subsystem state alive; ordinary code receives explicit dependencies rather than using it as a service locator. The root is private to kernel entry and bootstrap; the permanent runtime receives its service manager directly. Platform owns the ordered PCI enumeration and IOMMU initialization before Boot admits drivers. Files represent concepts and directories represent subsystem ownership. Keep both giant catch-all files and pattern-driven tiny abstractions out of the design.
+
+`Kernel/Support/Types.hpp` defines the kernel integer vocabulary and `Integer.hpp` defines checked arithmetic reused by static ELF, ZDL and driver image loading. Memory owns address, page, span and mapping types; the primitive layer does not depend on memory internals. Boot and public ABI declarations remain separate contracts.
 
 ## Boot to runtime
 

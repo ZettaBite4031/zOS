@@ -44,7 +44,7 @@ namespace Zos::Kernel::Scheduling {
     }
 
     ThreadInitializationError Thread::InitializeKernel(ThreadId id, Processes::Process& owning_process, ThreadEntry entry, void* entry_context, Memory::PhysicalMemoryManager& physical_memory,
-        Memory::VirtualAddressAllocator& virtual_addresses, Architecture::AMD64::PageMap& page_map, Memory::Uint64 stack_page_count) noexcept {
+        Memory::VirtualAddressAllocator& virtual_addresses, Architecture::AMD64::PageMap& page_map, Uint64 stack_page_count) noexcept {
         if (m_Initialized || m_OwningProcess != nullptr || m_ProcessNext != nullptr || m_Stack != nullptr || m_OwnedStack.IsInitialized())
             return ThreadInitializationError::AlreadyInitialized;
 
@@ -236,7 +236,7 @@ namespace Zos::Kernel::Scheduling {
             entry.Value() >= 0x0000800000000000ULL ||
             stack_top.Value() >= 0x0000800000000000ULL ||
             (stack_top.Value() & 0xFULL) != 0 ||
-            stack_top.Value() < sizeof(Memory::Uint64))
+            stack_top.Value() < sizeof(Uint64))
             return ThreadUserModeError::InvalidState;
 
         const Architecture::AMD64::PageMap* address_space = m_OwningProcess->AddressSpace();
@@ -250,7 +250,7 @@ namespace Zos::Kernel::Scheduling {
             Memory::HasAccess(code.Options.Access, Memory::PageAccess::Global))
             return ThreadUserModeError::InvalidEntryMapping;
 
-        const auto stack = address_space->Translate(stack_top - sizeof(Memory::Uint64));
+        const auto stack = address_space->Translate(stack_top - sizeof(Uint64));
 
         if (!stack.Mapped ||
             !Memory::HasAccess(stack.Options.Access, Memory::PageAccess::Read) ||

@@ -1,4 +1,6 @@
 #include <Kernel/Processes/ProcessInitialization.hpp>
+#include <Kernel/Memory/MemoryState.hpp>
+#include <Kernel/Processes/ProcessState.hpp>
 #include <Kernel/Processes/ProcessSelfTest.hpp>
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>

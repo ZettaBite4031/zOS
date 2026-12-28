@@ -5,9 +5,9 @@
 
 namespace Zos::Kernel::Architecture::AMD64::LegacyPic {
     namespace {
-        inline constexpr Memory::Uint16 MasterMaskPort{ 0x21 };
-        inline constexpr Memory::Uint16 SlaveMaskPort{ 0xA1 };
-        inline constexpr Memory::Uint8 AllMasked{ 0xFF };
+        inline constexpr Uint16 MasterMaskPort{ 0x21 };
+        inline constexpr Uint16 SlaveMaskPort{ 0xA1 };
+        inline constexpr Uint8 AllMasked{ 0xFF };
     }
 
     QuiesceError Quiesce(const Platform::ACPI::Madt& madt) noexcept {
@@ -27,8 +27,8 @@ namespace Zos::Kernel::Architecture::AMD64::LegacyPic {
         WritePort8(MasterMaskPort, AllMasked);
         WritePort8(SlaveMaskPort, AllMasked);
 
-        const Memory::Uint8 master_mask = ReadPort8(MasterMaskPort);
-        const Memory::Uint8 slave_mask = ReadPort8(SlaveMaskPort);
+        const Uint8 master_mask = ReadPort8(MasterMaskPort);
+        const Uint8 slave_mask = ReadPort8(SlaveMaskPort);
 
         if (master_mask != AllMasked || slave_mask != AllMasked)
             return QuiesceError::MaskVerificationFailed;

@@ -12,7 +12,7 @@ namespace {
 
     using Zos::Kernel::Memory::KernelHeap;
     using Zos::Kernel::Memory::KernelHeapError;
-    using Zos::Kernel::Memory::Uint64;
+    using Zos::Kernel::Uint64;
 
     KernelHeap* g_KernelHeap{};
 

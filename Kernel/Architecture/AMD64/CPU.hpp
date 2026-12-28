@@ -1,10 +1,10 @@
 #pragma once
 
-#include <Kernel/Memory/Memory.hpp>
+#include <Kernel/Support/Types.hpp>
 
 namespace Zos::Kernel::Architecture::AMD64 {
-    using Memory::Uint32;
-    using Memory::Uint64;
+    using ::Zos::Kernel::Uint32;
+    using ::Zos::Kernel::Uint64;
 
     struct CpuidResult final {
         Uint32 Eax{};

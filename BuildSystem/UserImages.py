@@ -16,6 +16,7 @@ class NativeImage:
     Definitions: tuple = ()
     Required: bool = False
     Libraries: tuple = ()
+    Layout: str = "Static"
 
 
 @dataclass(frozen=True)
@@ -30,18 +31,18 @@ class NativeModule:
 
 NATIVE_IMAGES = (
     NativeImage("FirstProgram", "Tests/FirstProgram", "FirstUserProgram"),
-    NativeImage("CityExit", "Tests/CityPrograms", "CityExit", (("ZOS_CITY_ROLE", 1),)),
-    NativeImage("CityFault", "Tests/CityPrograms", "CityFault", (("ZOS_CITY_ROLE", 2),)),
-    NativeImage("CitySurvivor", "Tests/CityPrograms", "CitySurvivor", (("ZOS_CITY_ROLE", 3),)),
+    NativeImage("CityExit", "Tests/CityPrograms", "CityExit", (("ZOS_CITY_ROLE", 1),), Layout="FixedState"),
+    NativeImage("CityFault", "Tests/CityPrograms", "CityFault", (("ZOS_CITY_ROLE", 2),), Layout="FixedState"),
+    NativeImage("CitySurvivor", "Tests/CityPrograms", "CitySurvivor", (("ZOS_CITY_ROLE", 3),), Layout="FixedState"),
     NativeImage("ObjectTest", "Tests/ObjectTest", "ObjectTest"),
-    NativeImage("WaitTest", "Tests/WaitTest", "WaitTest"),
-    NativeImage("SectionTest", "Tests/SectionTest", "SectionTest"),
-    NativeImage("IPCTest", "Tests/IPCTest", "IPCTest"),
-    NativeImage("SystemService", "Services/SystemService", "SystemService", Required=True),
-    NativeImage("ServiceClient", "Tests/ServiceClient", "ServiceClient"),
-    NativeImage("SecurityProbe", "Tests/SecurityProbe", "SecurityProbe"),
-    NativeImage("ModuleTest", "Tests/ModuleTest", "ModuleTest", Libraries=("ZosMath",)),
-    NativeImage("ModuleRollbackTest", "Tests/ModuleRollbackTest", "ModuleRollbackTest", Libraries=("ZosMath", "ZosMissing")),
+    NativeImage("WaitTest", "Tests/WaitTest", "WaitTest", Layout="FixedState"),
+    NativeImage("SectionTest", "Tests/SectionTest", "SectionTest", Layout="FixedState"),
+    NativeImage("IPCTest", "Tests/IPCTest", "IPCTest", Layout="FixedState"),
+    NativeImage("SystemService", "Services/SystemService", "SystemService", Required=True, Layout="SystemService"),
+    NativeImage("ServiceClient", "Tests/ServiceClient", "ServiceClient", Layout="FixedState"),
+    NativeImage("SecurityProbe", "Tests/SecurityProbe", "SecurityProbe", Layout="FixedState"),
+    NativeImage("ModuleTest", "Tests/ModuleTest", "ModuleTest", Libraries=("ZosMath",), Layout="Dynamic"),
+    NativeImage("ModuleRollbackTest", "Tests/ModuleRollbackTest", "ModuleRollbackTest", Libraries=("ZosMath", "ZosMissing"), Layout="Dynamic"),
 )
 
 NATIVE_MODULES = (
@@ -58,6 +59,9 @@ def ImageDescriptions(tests="Full"):
     module_names = {module.Name for module in NATIVE_MODULES}
     if any(library not in module_names for image in NATIVE_IMAGES for library in image.Libraries):
         raise ValueError("Native image references an unknown module.")
+    for image in NATIVE_IMAGES:
+        if image.Layout not in {"Static", "FixedState", "Dynamic", "SystemService"} or bool(image.Libraries) != (image.Layout == "Dynamic"):
+            raise ValueError(f"Native image {image.Name} has an incompatible linker layout.")
     return tuple(image for image in NATIVE_IMAGES if tests == "Full" or image.Required)
 
 
@@ -130,7 +134,7 @@ def BuildNativeImages(environment, output_root, repo_root, runtime_objects, modu
         selected = environment.Clone()
         selected.Append(CPPDEFINES=list(image.Definitions))
         program = BuildNativeElf(selected, output_root, image.Name, _sources(directory), runtime_objects,
-                                 File(str(directory / "Linker.ld")), directory,
+                                 File(str(Path(repo_root) / "User" / "Linker" / f"{image.Layout}.ld")), directory,
                                  tuple(module_nodes[name] for name in image.Libraries))
         images.append((image, program[0]))
     return images

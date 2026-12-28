@@ -143,7 +143,7 @@ namespace Zos::Kernel::Processes {
             Diagnostics::Fatal("Handle", Objects::HandleTable::Describe(error));
     }
 
-    bool Process::BeginUserFaultTermination(Memory::Uint64 thread_id, const UserFault& fault) noexcept {
+    bool Process::BeginUserFaultTermination(Uint64 thread_id, const UserFault& fault) noexcept {
         if (!m_Initialized || !m_OwnsPageMap || m_State != ProcessState::Active ||
             m_FaultRecord.Valid || m_ExitRecord.Valid) return false;
 
@@ -159,7 +159,7 @@ namespace Zos::Kernel::Processes {
         return true;
     }
 
-    bool Process::BeginNormalExit(Memory::Uint64 thread_id, Memory::Uint32 status) noexcept {
+    bool Process::BeginNormalExit(Uint64 thread_id, Uint32 status) noexcept {
         if (!m_Initialized || !m_OwnsPageMap || m_State != ProcessState::Active ||
             m_ThreadCount != 1 || m_ExitRecord.Valid || m_FaultRecord.Valid)
             return false;
@@ -237,7 +237,7 @@ namespace Zos::Kernel::Processes {
         }
     }
 
-    [[noreturn]] void ExitCurrentUserProcess(Memory::Uint64 status) noexcept {
+    [[noreturn]] void ExitCurrentUserProcess(Uint64 status) noexcept {
         using Architecture::AMD64::CurrentProcessor;
 
         Architecture::AMD64::ProcessorLocal* processor = CurrentProcessor();
@@ -251,7 +251,7 @@ namespace Zos::Kernel::Processes {
             !process->OwnsThread(*thread) || !thread->UserModeConfigured() || process->State() != ProcessState::Active)
             Diagnostics::Fatal("Process", "invalid user process exit context");
 
-        if (!process->BeginNormalExit(thread->Id(), static_cast<Memory::Uint32>(status)))
+        if (!process->BeginNormalExit(thread->Id(), static_cast<Uint32>(status)))
             Diagnostics::Fatal("Process", "failed to begin normal process termination");
 
         Diagnostics::Write("[zOS/Process] Native process exited. PID: ");

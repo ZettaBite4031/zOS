@@ -371,13 +371,36 @@ class ImageBuildTests(unittest.TestCase):
         for image in Images.ImageDescriptions("Full"):
             directory = ROOT / "User" / image.Directory
             self.assertTrue(Images._sources(directory), image.Name)
-            self.assertTrue((directory / "Linker.ld").is_file(), image.Name)
+            self.assertTrue((ROOT / "User" / "Linker" / f"{image.Layout}.ld").is_file(), image.Name)
             self.assertEqual(directory.relative_to(ROOT / "User").parts[0], "Services" if image.Required else "Tests")
         for module in Images.ModuleDescriptions("Full"):
             directory = ROOT / "User" / module.Directory
             self.assertTrue(Images._sources(directory), module.Name)
             self.assertEqual(directory.relative_to(ROOT / "User").parts[:2], ("Tests", "Modules"))
         self.assertTrue((ROOT / "User/Modules/Linker.ld").is_file())
+
+    def test_registered_linker_layouts_preserve_image_contracts(self):
+        expected = {
+            "FirstProgram": "Static", "ObjectTest": "Static",
+            "CityExit": "FixedState", "CityFault": "FixedState", "CitySurvivor": "FixedState",
+            "WaitTest": "FixedState", "SectionTest": "FixedState", "IPCTest": "FixedState",
+            "ServiceClient": "FixedState", "SecurityProbe": "FixedState",
+            "SystemService": "SystemService",
+            "ModuleTest": "Dynamic", "ModuleRollbackTest": "Dynamic",
+        }
+        images = Images.ImageDescriptions()
+        self.assertEqual({image.Name: image.Layout for image in images}, expected)
+        for layout, section in (("FixedState", ".zos_state"), ("SystemService", ".zos_service_bootstrap")):
+            script = (ROOT / "User" / "Linker" / f"{layout}.ld").read_text()
+            self.assertIn("0x0000000040010000", script)
+            self.assertIn("ASSERT(", script)
+            self.assertIn(f"KEEP(*({section}))", script)
+        dynamic = (ROOT / "User/Linker/Dynamic.ld").read_text()
+        self.assertIn("PT_DYNAMIC", dynamic)
+        self.assertIn(".rela.dyn", dynamic)
+        with patch.object(Images, "NATIVE_IMAGES", (Images.NativeImage("Bad", "Tests/Bad", "Bad", Layout="Dynamic"),)):
+            with self.assertRaises(ValueError):
+                Images.ImageDescriptions()
 
     def test_c_and_cpp_share_target_and_safety_flags(self):
         toolchain = types.SimpleNamespace(Bin=Path("/tmp/bin"), Clang="clang", ClangXX="clang++", Lld="ld.lld", LldLink="lld-link")

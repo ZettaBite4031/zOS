@@ -1,9 +1,10 @@
 #pragma once
 
-#include <Kernel/Memory/MemoryState.hpp>
-#include <Kernel/Processes/ProcessState.hpp>
+namespace Zos::Kernel::Memory { struct State; }
 
 namespace Zos::Kernel::Processes {
+    struct State;
+
     /*
      * Establishes process-global kernel state. Isolated user processes are
      * created by the userspace/integration paths that actually own them.

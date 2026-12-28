@@ -18,12 +18,12 @@ namespace Zos::Kernel::Services {
     inline constexpr ABI::ServiceId SystemServiceId{ 1 };
     inline constexpr Objects::AccessMask ServiceConnect{ 1ULL << 0 };
 
-    enum class ServiceStartupPolicy : Memory::Uint32 {
+    enum class ServiceStartupPolicy : Uint32 {
         Manual,
         Automatic,
     };
 
-    enum class ServiceState : Memory::Uint32 {
+    enum class ServiceState : Uint32 {
         Empty,
         Registered,
         Starting,
@@ -31,7 +31,7 @@ namespace Zos::Kernel::Services {
         Failed,
     };
 
-    enum class ServiceFailureKind : Memory::Uint32 {
+    enum class ServiceFailureKind : Uint32 {
         None,
         Startup,
         Exited,
@@ -42,7 +42,7 @@ namespace Zos::Kernel::Services {
         bool Valid{};
         ServiceFailureKind Kind{ ServiceFailureKind::None };
 
-        Memory::Uint32 ExitStatus{};
+        Uint32 ExitStatus{};
 
         UserFaultKind FaultKind{};
         Memory::VirtualAddress FaultAddress{};
@@ -60,11 +60,11 @@ namespace Zos::Kernel::Services {
 
         ServiceStartupPolicy Startup{ ServiceStartupPolicy::Manual };
 
-        Memory::Uint64 StartupData{};
+        Uint64 StartupData{};
         Security::SecurityDescriptor ClientPolicy{};
     };
 
-    enum class ServiceManagerError : Memory::Uint32 {
+    enum class ServiceManagerError : Uint32 {
         Success,
         AlreadyInitialized,
         NotInitialized,
@@ -97,7 +97,7 @@ namespace Zos::Kernel::Services {
         [[nodiscard]] const char* Name() const noexcept { return m_Definition.Name; }
         [[nodiscard]] ServiceState State() const noexcept { return m_State; }
         [[nodiscard]] ServiceStartupPolicy StartupPolicy() const noexcept { return m_Definition.Startup; }
-        [[nodiscard]] Memory::Uint64 ClientInstanceId() const noexcept { return m_ClientInstanceId; }
+        [[nodiscard]] Uint64 ClientInstanceId() const noexcept { return m_ClientInstanceId; }
         [[nodiscard]] bool ReadyObserved() const noexcept { return m_ReadyObserved; }
         [[nodiscard]] const ServiceFailureRecord& Failure() const noexcept { return m_Failure; }
         [[nodiscard]] const Processes::Process& ProcessObject() const noexcept { return m_Instance.ProcessObject(); }
@@ -119,14 +119,14 @@ namespace Zos::Kernel::Services {
         IPC::Port m_RequestPort{};
         IPC::Port m_ReplyPort{};
 
-        Memory::Uint64 m_ClientInstanceId{};
+        Uint64 m_ClientInstanceId{};
         ServiceFailureRecord m_Failure{};
         bool m_ReadyObserved{};
     };
 
     class ServiceManager final {
     public:
-        inline static constexpr Memory::Uint64 Capacity{ 8 };
+        inline static constexpr Uint64 Capacity{ 8 };
 
         constexpr ServiceManager() noexcept = default;
 
@@ -151,8 +151,8 @@ namespace Zos::Kernel::Services {
         [[nodiscard]] const ServiceRecord* Find(ABI::ServiceId id) const noexcept;
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
-        [[nodiscard]] Memory::Uint64 RegisteredCount() const noexcept { return m_RegisteredCount; }
-        [[nodiscard]] Memory::Uint64 PendingSupervisorMessages() const noexcept;
+        [[nodiscard]] Uint64 RegisteredCount() const noexcept { return m_RegisteredCount; }
+        [[nodiscard]] Uint64 PendingSupervisorMessages() const noexcept;
 
         [[nodiscard]] bool Validate() const noexcept;
 
@@ -170,7 +170,7 @@ namespace Zos::Kernel::Services {
 
         ServiceRecord m_Records[Capacity]{};
 
-        Memory::Uint64 m_RegisteredCount{};
+        Uint64 m_RegisteredCount{};
         bool m_Initialized{};
     };
 }

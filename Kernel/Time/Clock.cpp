@@ -1,11 +1,11 @@
 #include <Kernel/Time/Clock.hpp>
+#include <Kernel/Architecture/AMD64/CPU.hpp>
+#include <Kernel/Platform/HPET.hpp>
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 
 namespace Zos::Kernel::Time {
     namespace {
-        using Memory::MaximumValue;
-        using Memory::Uint64;
 
         inline constexpr Uint64 NanosecondsPerSecond{ 1'000'000'000ULL };
 
@@ -27,7 +27,7 @@ namespace Zos::Kernel::Time {
              * Produce nine decimal digits in three base-1000 steps.
              * This avoids forming numerator * 1,000,000,000 directly.
              */
-            for (Memory::Uint32 group = 0; group < 3; group++) {
+            for (Uint32 group = 0; group < 3; group++) {
                 if (remainder > MaximumValue / 1'000ULL) return MaximumValue;
 
                 const Uint64 scaled = remainder * 1'000ULL;

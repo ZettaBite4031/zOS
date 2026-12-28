@@ -11,7 +11,7 @@ namespace Zos::Kernel::IPC::SelfTest {
         if (port.Initialize() != PortError::Success)
             Diagnostics::Fatal("IPC", "port self-test initialization failed");
 
-        for (Memory::Uint64 index = 0; index < Port::Capacity; ++index) {
+        for (Uint64 index = 0; index < Port::Capacity; ++index) {
             if (port.Send(runtime.Processes.KernelProcess, 0x1000 + index, index, index + 1, index + 2, index + 3, runtime.Scheduling.BootstrapScheduler) != PortError::Success)
                 Diagnostics::Fatal("IPC", "port FIFO fill failed");
         }
@@ -20,7 +20,7 @@ namespace Zos::Kernel::IPC::SelfTest {
             port.Send(runtime.Processes.KernelProcess, 0xFFFF, 0, 0, 0, 0, runtime.Scheduling.BootstrapScheduler) != PortError::QueueFull)
             Diagnostics::Fatal("IPC", "port bounded queue behavior failed");
 
-        for (Memory::Uint64 index = 0; index < Port::Capacity; ++index) {
+        for (Uint64 index = 0; index < Port::Capacity; ++index) {
             ABI::IpcMessage message{};
 
             if (port.Receive(runtime.Scheduling.BootstrapScheduler, message) != PortError::Success ||

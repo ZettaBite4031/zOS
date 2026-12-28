@@ -1,7 +1,7 @@
 #pragma once
 
 #include <ABI/SystemCalls.hpp>
-#include <Kernel/Memory/Memory.hpp>
+#include <Kernel/Support/Types.hpp>
 
 namespace Zos::Kernel::Processes {
     class Process;
@@ -16,11 +16,11 @@ namespace Zos::Kernel::SystemCalls {
     using Number = ABI::SystemCallNumber;
     using NativeSystemCall = ABI::NativeSystemCall;
 
-    inline constexpr Memory::Uint64 InvalidSystemCallResult{ ABI::InvalidSystemCallResult };
+    inline constexpr Uint64 InvalidSystemCallResult{ ABI::InvalidSystemCallResult };
 
     struct Request final {
         Number CallNumber{};
-        Memory::Uint64 Arguments[6]{};
+        Uint64 Arguments[6]{};
     };
 
     /*
@@ -34,5 +34,5 @@ namespace Zos::Kernel::SystemCalls {
         Scheduling::Scheduler& CurrentScheduler;
     };
 
-    [[nodiscard]] Memory::Uint64 DispatchNative(const Request& request, Context& context) noexcept;
+    [[nodiscard]] Uint64 DispatchNative(const Request& request, Context& context) noexcept;
 }

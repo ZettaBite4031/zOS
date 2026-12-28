@@ -100,7 +100,7 @@ namespace Zos::Kernel::Objects::SelfTest {
         HandleTable retired{};
         Handle final{}, live{}, next{};
         if (retired.Initialize() != HandleError::Success) Diagnostics::Fatal("Handle", "retirement fixture initialization failed");
-        retired.m_Entries[0].Generation = ~Memory::Uint32{ 0 };
+        retired.m_Entries[0].Generation = ~Uint32{ 0 };
         if (retired.Install(process, QueryRight, final) != HandleError::Success ||
             retired.Install(thread, QueryRight, live) != HandleError::Success ||
             retired.Close(final) != HandleError::Success || !retired.Validate() ||

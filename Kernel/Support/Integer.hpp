@@ -1,11 +1,9 @@
 #pragma once
 
-#include <Kernel/Memory/Memory.hpp>
+#include <Kernel/Support/Types.hpp>
 
-namespace Zos::Kernel::Executables {
-    using Memory::Uint64;
-    using Memory::MaximumValue;
-
+namespace Zos::Kernel::Integer {
+    // Half-open byte range; subtraction avoids overflow even at the address limit.
     [[nodiscard]] constexpr bool RangeInside(Uint64 offset, Uint64 size, Uint64 total) noexcept {
         return offset <= total && size <= total - offset;
     }
@@ -14,11 +12,18 @@ namespace Zos::Kernel::Executables {
         return value != 0 && (value & (value - 1)) == 0;
     }
 
-    [[nodiscard]] constexpr bool AlignUp(Uint64 value, Uint64 alignment, Uint64& result) noexcept {
+    // Checked arithmetic leaves the output unchanged on failure.
+    [[nodiscard]] constexpr bool TryAlignUp(Uint64 value, Uint64 alignment, Uint64& result) noexcept {
         if (!IsPowerOfTwo(alignment)) return false;
         const Uint64 mask = alignment - 1;
         if (value > MaximumValue - mask) return false;
         result = (value + mask) & ~mask;
+        return true;
+    }
+
+    [[nodiscard]] constexpr bool TryAdd(Uint64 left, Uint64 right, Uint64& result) noexcept {
+        if (right > MaximumValue - left) return false;
+        result = left + right;
         return true;
     }
 

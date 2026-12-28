@@ -13,14 +13,14 @@ namespace Zos::Kernel::Modules {
     class ModuleRepository final {
     public:
         constexpr ModuleRepository() noexcept = default;
-        constexpr ModuleRepository(const ModuleImage* images, Memory::Uint64 count) noexcept
+        constexpr ModuleRepository(const ModuleImage* images, Uint64 count) noexcept
             : m_Images(images), m_Count(count) {}
 
         [[nodiscard]] const ModuleImage* Find(const char* name) const noexcept;
-        [[nodiscard]] constexpr Memory::Uint64 Count() const noexcept { return m_Count; }
+        [[nodiscard]] constexpr Uint64 Count() const noexcept { return m_Count; }
 
     private:
         const ModuleImage* m_Images{};
-        Memory::Uint64 m_Count{};
+        Uint64 m_Count{};
     };
 }

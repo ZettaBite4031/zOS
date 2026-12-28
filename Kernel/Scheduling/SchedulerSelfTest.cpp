@@ -1,4 +1,5 @@
 #include <Kernel/Scheduling/SchedulerSelfTest.hpp>
+#include <Kernel/Kernel.hpp>
 
 #include <Kernel/Architecture/AMD64/ProcessorLocal.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>

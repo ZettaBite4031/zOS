@@ -14,15 +14,15 @@ namespace Zos::Kernel::Architecture::AMD64 {
      * eagerly because userspace can be preempted at any instruction.
      */
     struct alignas(16) ThreadContext final {
-        Memory::Uint64 Rsp{};
-        Memory::Uint64 Rbx{};
-        Memory::Uint64 Rbp{};
-        Memory::Uint64 R12{};
-        Memory::Uint64 R13{};
-        Memory::Uint64 R14{};
-        Memory::Uint64 R15{};
-        Memory::Uint64 AlignmentPadding{};
-        alignas(16) Memory::Uint8 FxState[512]{};
+        Uint64 Rsp{};
+        Uint64 Rbx{};
+        Uint64 Rbp{};
+        Uint64 R12{};
+        Uint64 R13{};
+        Uint64 R14{};
+        Uint64 R15{};
+        Uint64 AlignmentPadding{};
+        alignas(16) Uint8 FxState[512]{};
     };
 
     static_assert(__builtin_offsetof(ThreadContext, Rsp) == 0);

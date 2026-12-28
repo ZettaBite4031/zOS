@@ -35,7 +35,7 @@ namespace Zos::Kernel::Synchronization {
         if (m_Mode == EventResetMode::Manual) {
             m_Signaled = true;
 
-            Memory::Uint64 woken{};
+            Uint64 woken{};
             return m_Waiters.WakeAll(scheduler, woken);
         }
 

@@ -3,11 +3,13 @@
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/ELF.hpp>
 #include <Kernel/Memory/Layout.hpp>
+#include <Kernel/Support/Integer.hpp>
 #include <Kernel/Processes/Process.hpp>
 
 namespace Zos::Kernel::Executables {
     namespace {
         using namespace Memory;
+        using namespace Integer;
 
         inline constexpr Uint64 MinimumUserAddress{ 64 * 1024 };
         inline constexpr Uint64 UserAddressLimit{ 0x0000800000000000ULL };
@@ -24,28 +26,6 @@ namespace Zos::Kernel::Executables {
             Uint64 MemorySize{};
             MappingOptions Mapping{};
         };
-
-        [[nodiscard]] constexpr bool IsPowerOfTwo(Uint64 value) noexcept {
-            return value != 0 && (value & (value - 1)) == 0;
-        }
-
-        [[nodiscard]] constexpr bool TryAdd(Uint64 left, Uint64 right, Uint64& result) noexcept {
-            if (right > MaximumValue - left) return false;
-            result = left + right;
-            return true;
-        }
-
-        [[nodiscard]] constexpr bool TryAlignUp(Uint64 value, Uint64 alignment, Uint64& result) noexcept {
-            if (!IsPowerOfTwo(alignment)) return false;
-            const Uint64 mask = alignment - 1;
-            if (value > MaximumValue - mask) return false;
-            result = (value + mask) & ~mask;
-            return true;
-        }
-
-        [[nodiscard]] constexpr bool RangeInside(Uint64 offset, Uint64 size, Uint64 total) noexcept {
-            return offset <= total && size <= total - offset;
-        }
 
         [[nodiscard]] constexpr bool Overlaps(Uint64 left_base, Uint64 left_end, Uint64 right_base, Uint64 right_end) noexcept {
             return left_base < right_end && right_base < left_end;

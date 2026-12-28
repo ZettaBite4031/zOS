@@ -3,7 +3,7 @@
 #include <Kernel/Architecture/AMD64/DescriptorTables.hpp>
 #include <Kernel/Architecture/AMD64/Paging.hpp>
 
-extern "C" [[noreturn]] void EnterUserModeAssembly(Zos::Kernel::Memory::Uint64 entry, Zos::Kernel::Memory::Uint64 stack_top, Zos::Kernel::Memory::Uint64 startup_data) noexcept;
+extern "C" [[noreturn]] void EnterUserModeAssembly(Zos::Kernel::Uint64 entry, Zos::Kernel::Uint64 stack_top, Zos::Kernel::Uint64 startup_data) noexcept;
 
 __asm__(
     ".pushsection .text.EnterUserMode,\"ax\",@progbits\n"

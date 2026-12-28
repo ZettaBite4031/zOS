@@ -26,6 +26,7 @@ def make_plan(root: Path, args) -> tuple[Task, ...]:
         host("Tooling", "Tooling contracts", py, root / "Tools/Tests/Tooling.py", requires=("Syntax",))
         compiler = ("--cxx", args.cxx) if args.cxx else ()
         for key, name, options in (
+            ("Foundation", "Foundational primitives", ()),
             ("SecurityPolicy", "Security policy", ("--sanitize",)),
             ("BootPackage", "Boot package", ()),
             ("DriverSelection", "Driver and device contracts", ()),

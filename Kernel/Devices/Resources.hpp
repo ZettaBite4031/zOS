@@ -13,12 +13,12 @@ namespace Zos::Kernel::Devices {
         [[nodiscard]] bool Close() noexcept;
 
     private:
-        [[nodiscard]] bool Query(Memory::Uint32 index, ABI::ResourceInformation& resource) const noexcept;
-        [[nodiscard]] bool Acquire(Memory::Uint32 index) noexcept;
-        [[nodiscard]] bool Read(Memory::Uint64 offset, Memory::Uint32 width, Memory::Uint32& value) const noexcept;
-        [[nodiscard]] bool Write(Memory::Uint64 offset, Memory::Uint32 width, Memory::Uint32 value) const noexcept;
+        [[nodiscard]] bool Query(Uint32 index, ABI::ResourceInformation& resource) const noexcept;
+        [[nodiscard]] bool Acquire(Uint32 index) noexcept;
+        [[nodiscard]] bool Read(Uint64 offset, Uint32 width, Uint32& value) const noexcept;
+        [[nodiscard]] bool Write(Uint64 offset, Uint32 width, Uint32 value) const noexcept;
         [[nodiscard]] bool Release() noexcept;
-        [[nodiscard]] bool AllocateDMA(Memory::Uint32 pages, Memory::Uint64 maximum_address, ABI::DmaBuffer& buffer) noexcept;
+        [[nodiscard]] bool AllocateDMA(Uint32 pages, Uint64 maximum_address, ABI::DmaBuffer& buffer) noexcept;
         [[nodiscard]] bool SetBusMaster(bool enable) noexcept;
         [[nodiscard]] bool ReleaseDMA() noexcept;
 

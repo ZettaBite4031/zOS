@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Kernel/Memory/Memory.hpp>
+#include <Kernel/Support/Types.hpp>
 
 namespace Zos::Kernel::Scheduling {
     class Scheduler;
@@ -8,7 +8,7 @@ namespace Zos::Kernel::Scheduling {
 }
 
 namespace Zos::Kernel::Synchronization {
-    enum class SynchronizationError : Memory::Uint32 {
+    enum class SynchronizationError : Uint32 {
         Success,
         AlreadyInitialized,
         NotInitialized,
@@ -40,10 +40,10 @@ namespace Zos::Kernel::Synchronization {
 
         [[nodiscard]] SynchronizationError WakeOne(Scheduling::Scheduler& scheduler, Scheduling::Thread*& woken) noexcept;
 
-        [[nodiscard]] SynchronizationError WakeAll(Scheduling::Scheduler& scheduler, Memory::Uint64& woken_count) noexcept;
+        [[nodiscard]] SynchronizationError WakeAll(Scheduling::Scheduler& scheduler, Uint64& woken_count) noexcept;
 
         [[nodiscard]] bool IsEmpty() const noexcept { return m_Count == 0; }
-        [[nodiscard]] Memory::Uint64 Count() const noexcept { return m_Count; }
+        [[nodiscard]] Uint64 Count() const noexcept { return m_Count; }
 
         [[nodiscard]] bool Validate() const noexcept;
 
@@ -58,6 +58,6 @@ namespace Zos::Kernel::Synchronization {
 
         Scheduling::Thread* m_Head{};
         Scheduling::Thread* m_Tail{};
-        Memory::Uint64 m_Count{};
+        Uint64 m_Count{};
     };
 }

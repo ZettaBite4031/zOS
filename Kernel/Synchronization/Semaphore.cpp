@@ -4,7 +4,7 @@
 #include <Kernel/Scheduling/Scheduler.hpp>
 
 namespace Zos::Kernel::Synchronization {
-    SynchronizationError Semaphore::Initialize(Memory::Uint64 initial_count, Memory::Uint64 maximum_count) noexcept {
+    SynchronizationError Semaphore::Initialize(Uint64 initial_count, Uint64 maximum_count) noexcept {
         if (m_Initialized) return SynchronizationError::AlreadyInitialized;
         if (maximum_count == 0 || initial_count > maximum_count)
             return SynchronizationError::InvalidState;
@@ -31,18 +31,18 @@ namespace Zos::Kernel::Synchronization {
         return m_Waiters.BlockCurrent(scheduler);
     }
 
-    SynchronizationError Semaphore::Release(Scheduling::Scheduler& scheduler, Memory::Uint64 count) noexcept {
+    SynchronizationError Semaphore::Release(Scheduling::Scheduler& scheduler, Uint64 count) noexcept {
         if (!m_Initialized) return SynchronizationError::NotInitialized;
         if (count == 0) return SynchronizationError::InvalidState;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
-        const Memory::Uint64 waiter_count = m_Waiters.Count();
-        const Memory::Uint64 available_count = m_MaximumCount - m_Count;
+        const Uint64 waiter_count = m_Waiters.Count();
+        const Uint64 available_count = m_MaximumCount - m_Count;
         if (count > waiter_count && count - waiter_count > available_count)
             return SynchronizationError::LimitExceeded;
 
-        Memory::Uint64 remaining = count;
+        Uint64 remaining = count;
         while (remaining != 0 && !m_Waiters.IsEmpty()) {
             Scheduling::Thread* woken{};
 

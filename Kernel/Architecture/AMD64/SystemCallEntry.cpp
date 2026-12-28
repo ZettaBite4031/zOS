@@ -176,12 +176,12 @@ namespace Zos::Kernel::Architecture::AMD64 {
         if (!cpu.Features().Syscall)
             return SystemCallInitializationError::Unsupported;
 
-        const Memory::VirtualAddress entry(reinterpret_cast<Memory::Uint64>(&SystemCallEntryAssembly));
+        const Memory::VirtualAddress entry(reinterpret_cast<Uint64>(&SystemCallEntryAssembly));
         if (!PageMap::IsCanonical(entry))
             return SystemCallInitializationError::InvalidEntryPoint;
 
-        const Memory::Uint64 previous_efer = ReadMsr(EferMsr);
-        const Memory::Uint64 desired_efer = previous_efer | EferSystemCallEnable;
+        const Uint64 previous_efer = ReadMsr(EferMsr);
+        const Uint64 desired_efer = previous_efer | EferSystemCallEnable;
         WriteMsr(EferMsr, desired_efer);
         if (ReadMsr(EferMsr) != desired_efer)
             return SystemCallInitializationError::EferWriteFailed;
@@ -262,7 +262,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
             !process->AddressSpace()->IsActive())
             Diagnostics::Fatal("Syscall", "syscall arrived from an invalid process context");
 
-        Memory::Uint64 kernel_rsp{};
+        Uint64 kernel_rsp{};
         __asm__ volatile("movq %%rsp, %0" : "=r"(kernel_rsp));
 
         if (processor->KernelEntryStack().IsNull() || thread->Stack() == nullptr ||
@@ -280,7 +280,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
          * from userspace RFLAGS. Ordinary arithmetic/status flags and IF are
          * otherwise preserved from the architectural R11 image.
          */
-        constexpr Memory::Uint64 ForbiddenReturnFlags{ RflagsIoPrivilege | RflagsNestedTask | (1ULL << 17) };
+        constexpr Uint64 ForbiddenReturnFlags{ RflagsIoPrivilege | RflagsNestedTask | (1ULL << 17) };
         context.UserRflags &= ~ForbiddenReturnFlags;
         context.UserRflags |= 1ULL << 1;
 

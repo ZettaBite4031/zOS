@@ -8,8 +8,8 @@ namespace Zos::Kernel::Services {
     namespace {
         inline constexpr Memory::VirtualAddress ServiceStackBase{ 0x0000000070001000ULL };
 
-        inline constexpr Memory::Uint64 ServiceStackPages{ 4 };
-        inline constexpr Memory::Uint64 KernelStackPages{ 8 };
+        inline constexpr Uint64 ServiceStackPages{ 4 };
+        inline constexpr Uint64 KernelStackPages{ 8 };
     }
 
     bool ServiceManager::DefinitionValid(const ServiceDefinition& definition) noexcept {
@@ -29,7 +29,7 @@ namespace Zos::Kernel::Services {
     }
 
     ServiceRecord* ServiceManager::EmptyRecord() noexcept {
-        for (Memory::Uint64 i = 0; i < Capacity; i++)
+        for (Uint64 i = 0; i < Capacity; i++)
             if (m_Records[i].m_State == ServiceState::Empty)
                 return &m_Records[i];
         return nullptr;
@@ -39,7 +39,7 @@ namespace Zos::Kernel::Services {
         if (!Security::CapabilityAccess::CanManageServices(authority)) return ServiceManagerError::AccessDenied;
         if (!m_Initialized) return ServiceManagerError::NotInitialized;
         if (!DefinitionValid(definition)) return ServiceManagerError::InvalidDefinition;
-        for (Memory::Uint64 i = 0; i < Capacity; i++) {
+        for (Uint64 i = 0; i < Capacity; i++) {
             const ServiceRecord& existing = m_Records[i];
             if (existing.m_State == ServiceState::Empty) continue;
             if (existing.m_Definition.Id == definition.Id ||
@@ -80,7 +80,7 @@ namespace Zos::Kernel::Services {
 
     ServiceRecord* ServiceManager::Find(ABI::ServiceId id) noexcept {
         if (id == ABI::InvalidServiceId) return nullptr;
-        for (Memory::Uint64 i = 0; i < Capacity; ++i)
+        for (Uint64 i = 0; i < Capacity; ++i)
             if (m_Records[i].m_State != ServiceState::Empty && m_Records[i].m_Definition.Id == id)
                 return &m_Records[i];
         return nullptr;
@@ -88,7 +88,7 @@ namespace Zos::Kernel::Services {
 
     const ServiceRecord* ServiceManager::Find(ABI::ServiceId id) const noexcept {
         if (id == ABI::InvalidServiceId) return nullptr;
-        for (Memory::Uint64 i = 0; i < Capacity; ++i)
+        for (Uint64 i = 0; i < Capacity; ++i)
             if (m_Records[i].m_State != ServiceState::Empty && m_Records[i].m_Definition.Id == id)
                 return &m_Records[i];
         return nullptr;
@@ -173,7 +173,7 @@ namespace Zos::Kernel::Services {
         if (!Security::CapabilityAccess::CanManageServices(authority)) return ServiceManagerError::AccessDenied;
         if (!m_Initialized) return ServiceManagerError::NotInitialized;
 
-        for (Memory::Uint64 i = 0; i < Capacity; i++) {
+        for (Uint64 i = 0; i < Capacity; i++) {
             ServiceRecord& record = m_Records[i];
             if (record.m_State != ServiceState::Registered ||
                 record.m_Definition.Startup != ServiceStartupPolicy::Automatic) continue;
@@ -235,11 +235,11 @@ namespace Zos::Kernel::Services {
         if (!m_Initialized) return ServiceManagerError::NotInitialized;
         // Each service has its own bounded control queue. Drain its messages
         // and observe termination together, without BSP preemption between them.
-        for (Memory::Uint64 slot = 0; slot < Capacity; ++slot) {
+        for (Uint64 slot = 0; slot < Capacity; ++slot) {
             Architecture::AMD64::ScopedInterruptDisable guard{};
             ServiceRecord& source = m_Records[slot];
             if (source.m_State == ServiceState::Empty) continue;
-            for (Memory::Uint64 work = 0; work < IPC::Port::Capacity; ++work) {
+            for (Uint64 work = 0; work < IPC::Port::Capacity; ++work) {
                 ABI::IpcMessage message{};
                 const IPC::PortError receive_error = source.m_SupervisorPort.TryReceive(message);
                 if (receive_error == IPC::PortError::QueueEmpty) break;
@@ -292,9 +292,9 @@ namespace Zos::Kernel::Services {
         return ServiceManagerError::Success;
     }
 
-    Memory::Uint64 ServiceManager::PendingSupervisorMessages() const noexcept {
+    Uint64 ServiceManager::PendingSupervisorMessages() const noexcept {
         Architecture::AMD64::ScopedInterruptDisable guard{};
-        Memory::Uint64 count{};
+        Uint64 count{};
         for (const auto& record : m_Records)
             if (record.m_State != ServiceState::Empty) count += record.m_SupervisorPort.MessageCount();
         return count;
@@ -304,8 +304,8 @@ namespace Zos::Kernel::Services {
         if (!m_Initialized || m_RegisteredCount > Capacity)
             return false;
 
-        Memory::Uint64 count{};
-        for (Memory::Uint64 i = 0; i < Capacity; ++i) {
+        Uint64 count{};
+        for (Uint64 i = 0; i < Capacity; ++i) {
             const ServiceRecord& record = m_Records[i];
             if (record.m_State == ServiceState::Empty)
                 continue;

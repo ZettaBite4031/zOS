@@ -27,7 +27,7 @@ namespace Zos::Kernel::Synchronization {
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] const Scheduling::Thread* Owner() const noexcept { return m_Owner; }
-        [[nodiscard]] Memory::Uint64 WaiterCount() const noexcept { return m_Waiters.Count(); }
+        [[nodiscard]] Uint64 WaiterCount() const noexcept { return m_Waiters.Count(); }
         [[nodiscard]] bool IsAbandoned() const noexcept { return m_Abandoned; }
 
         [[nodiscard]] bool Validate() const noexcept;

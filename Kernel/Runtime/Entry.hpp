@@ -1,9 +1,7 @@
 #pragma once
 
-namespace Zos::Kernel {
-    struct KernelRuntime;
-}
+namespace Zos::Kernel::Services { class ServiceManager; }
 
 namespace Zos::Kernel::Runtime {
-    [[noreturn]] void Enter(KernelRuntime& runtime) noexcept;
+    [[noreturn]] void Enter(Services::ServiceManager& services) noexcept;
 }

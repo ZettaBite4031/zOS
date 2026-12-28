@@ -1,4 +1,5 @@
 #include <Kernel/Time/TimeInitialization.hpp>
+#include <Kernel/Time/TimeState.hpp>
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 

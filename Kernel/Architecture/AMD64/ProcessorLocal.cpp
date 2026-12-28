@@ -5,10 +5,9 @@
 
 namespace Zos::Kernel::Architecture::AMD64 {
     namespace {
-        using Memory::Uint64;
 
-        inline constexpr Memory::Uint32 GsBaseMsr{ 0xC0000101u };
-        inline constexpr Memory::Uint32 KernelGsBaseMsr{ 0xC0000102u };
+        inline constexpr Uint32 GsBaseMsr{ 0xC0000101u };
+        inline constexpr Uint32 KernelGsBaseMsr{ 0xC0000102u };
 
         [[nodiscard]] constexpr bool IsCanonical48BitAddress(Uint64 address) noexcept {
             const Uint64 upper = address >> 48;
@@ -17,7 +16,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         }
     }
 
-    ProcessorLocalInitializationError ProcessorLocal::Initialize(Memory::Uint32 processor_index, const LocalApic& apic, bool bootstrap_processor) noexcept {
+    ProcessorLocalInitializationError ProcessorLocal::Initialize(Uint32 processor_index, const LocalApic& apic, bool bootstrap_processor) noexcept {
         if (Initialized) return ProcessorLocalInitializationError::AlreadyInitialized;
         if (!apic.IsInitialized()) return ProcessorLocalInitializationError::InvalidDependency;
 
@@ -120,7 +119,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         Diagnostics::Write("\n");
 
         Diagnostics::Write("[zOS/CPU] GS base: ");
-        Diagnostics::WriteHex(reinterpret_cast<Memory::Uint64>(this));
+        Diagnostics::WriteHex(reinterpret_cast<Uint64>(this));
         Diagnostics::Write("\n");
 
         Diagnostics::Write("[zOS/CPU] Processor-local access verified.\n");

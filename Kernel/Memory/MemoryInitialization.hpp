@@ -1,14 +1,16 @@
 #pragma once
 
 #include <Boot/Protocol.hpp>
-#include <Kernel/Boot/BootContext.hpp>
-#include <Kernel/Memory/MemoryState.hpp>
+
+namespace Zos::Kernel::Boot { struct Context; }
 
 namespace Zos::Kernel::Architecture::AMD64 {
     class InterruptManager;
 }
 
 namespace Zos::Kernel::Memory {
+    struct State;
+
     /*
      * Brings up the PMM, bootstrap metadata, kernel virtual allocators,
      * kernel-owned page tables, and the active kernel address space.

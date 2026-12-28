@@ -2,23 +2,26 @@
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/EmbeddedUserImages.hpp>
-#include <Kernel/Kernel.hpp>
+#include <Kernel/Memory/MemoryState.hpp>
+#include <Kernel/Processes/ProcessState.hpp>
+#include <Kernel/Scheduling/SchedulerState.hpp>
+#include <Kernel/Time/TimeState.hpp>
 #include <Kernel/Services/ServiceManager.hpp>
 
 namespace Zos::Kernel::Services {
     namespace {
         inline constexpr Processes::ProcessId SystemServiceProcessId{ 0x1000 };
         inline constexpr Scheduling::ThreadId SystemServiceThreadId{ 0x1000 };
-        inline constexpr Memory::Uint64 StartupTimeoutNanoseconds{ 2'000'000'000ULL };
+        inline constexpr Uint64 StartupTimeoutNanoseconds{ 2'000'000'000ULL };
 
-        void WaitForSystemService(KernelRuntime& runtime) noexcept {
-            const Memory::Uint64 start = runtime.Time.Clock.Nanoseconds();
+        void WaitForSystemService(ServiceManager& manager, const Time::MonotonicClock& clock) noexcept {
+            const Uint64 start = clock.Nanoseconds();
             for (;;) {
-                const ServiceManagerError poll_error = runtime.Services.Manager.Poll();
+                const ServiceManagerError poll_error = manager.Poll();
                 if (poll_error != ServiceManagerError::Success)
                     Diagnostics::Fatal("Service", ServiceManager::Describe(poll_error));
 
-                const ServiceRecord* record = runtime.Services.Manager.Find(SystemServiceId);
+                const ServiceRecord* record = manager.Find(SystemServiceId);
                 if (record == nullptr)
                     Diagnostics::Fatal("Service", "automatic system service disappeared during startup");
 
@@ -30,7 +33,7 @@ namespace Zos::Kernel::Services {
                 if (record->State() == ServiceState::Failed)
                     Diagnostics::Fatal("Service", "automatic system service failed during startup");
 
-                if (runtime.Time.Clock.Nanoseconds() - start > StartupTimeoutNanoseconds)
+                if (clock.Nanoseconds() - start > StartupTimeoutNanoseconds)
                     Diagnostics::Fatal("Service", "automatic system service readiness timed out");
 
                 __asm__ volatile("pause");
@@ -38,8 +41,9 @@ namespace Zos::Kernel::Services {
         }
     }
 
-    void Initialize(KernelRuntime& runtime) noexcept {
-        const ServiceManagerError initialize_error = runtime.Services.Manager.Initialize();
+    void Initialize(State& services, Processes::State& processes, Memory::State& memory, Scheduling::State& scheduling, const Time::State& time) noexcept {
+        auto& manager = services.Manager;
+        const ServiceManagerError initialize_error = manager.Initialize();
         if (initialize_error != ServiceManagerError::Success)
             Diagnostics::Fatal("Service", ServiceManager::Describe(initialize_error));
 
@@ -56,21 +60,21 @@ namespace Zos::Kernel::Services {
             .ClientPolicy = Security::SecurityDescriptor::ForKind(Security::PrincipalKind::Application, ServiceConnect),
         };
 
-        const ServiceManagerError register_error = runtime.Services.Manager.Register(runtime.Processes.KernelProcess, system_service);
+        const ServiceManagerError register_error = manager.Register(processes.KernelProcess, system_service);
         if (register_error != ServiceManagerError::Success)
             Diagnostics::Fatal("Service", ServiceManager::Describe(register_error));
 
-        const ServiceManagerError start_error = runtime.Services.Manager.StartAutomatic(runtime.Processes.KernelProcess, runtime.Memory.Physical, runtime.Memory.Heap, runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap, runtime.Scheduling.BootstrapScheduler);
+        const ServiceManagerError start_error = manager.StartAutomatic(processes.KernelProcess, memory.Physical, memory.Heap, memory.KernelAddresses, memory.KernelPageMap, scheduling.BootstrapScheduler);
         if (start_error != ServiceManagerError::Success)
             Diagnostics::Fatal("Service", ServiceManager::Describe(start_error));
 
         Diagnostics::Write("[zOS/Service] Automatic service launched.\n");
 
-        WaitForSystemService(runtime);
+        WaitForSystemService(manager, time.Clock);
 
-        const ServiceRecord* record = runtime.Services.Manager.Find(SystemServiceId);
+        const ServiceRecord* record = manager.Find(SystemServiceId);
         if (record == nullptr || record->State() != ServiceState::Running ||
-            !record->ReadyObserved() || !runtime.Services.Manager.Validate())
+            !record->ReadyObserved() || !manager.Validate())
             Diagnostics::Fatal("Service", "automatic service readiness state is invalid");
 
         Diagnostics::Write("[zOS/Service] Service readiness handshake verified.\n");

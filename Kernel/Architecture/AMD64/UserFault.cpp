@@ -4,8 +4,8 @@
 
 namespace Zos::Kernel::Architecture::AMD64 {
     namespace {
-        [[nodiscard]] Memory::Uint64 ReadFaultAddress() noexcept {
-            Memory::Uint64 value{};
+        [[nodiscard]] Uint64 ReadFaultAddress() noexcept {
+            Uint64 value{};
             __asm__ volatile(
                 "mov %%cr2, %0"
                 : "=r"(value)
@@ -52,7 +52,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
             return true;
 
         case 14: { // #PF
-            const Memory::Uint64 error = context.ErrorCode;
+            const Uint64 error = context.ErrorCode;
 
             fault.Kind = UserFaultKind::PageFault;
             fault.Address = Memory::VirtualAddress(ReadFaultAddress());

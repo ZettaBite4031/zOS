@@ -25,7 +25,7 @@ namespace Zos::Kernel::Drivers {
         [[nodiscard]] bool IsLoaded() const noexcept { return m_Interface.Probe != nullptr; }
 
     private:
-        enum class LoadResult : Memory::Uint32 {
+        enum class LoadResult : Uint32 {
             Success,
             InvalidImage,
             AllocationFailed,
@@ -38,18 +38,18 @@ namespace Zos::Kernel::Drivers {
         void Rollback(Memory::State& memory) noexcept;
 
         struct ExecutableRange final {
-            Memory::Uint64 Base{};
-            Memory::Uint64 Length{};
+            Uint64 Base{};
+            Uint64 Length{};
         };
 
-        [[nodiscard]] bool IsExecutable(Memory::Uint64 address) const noexcept;
+        [[nodiscard]] bool IsExecutable(Uint64 address) const noexcept;
 
         ExecutableRange m_ExecutableRanges[16]{};
-        Memory::Uint32 m_ExecutableCount{};
+        Uint32 m_ExecutableCount{};
 
         Memory::VirtualReservation m_Reservation{};
         Memory::PhysicalAllocation m_Backing{};
-        inline static constexpr Memory::Uint64 MaximumPages{ 256 };
+        inline static constexpr Uint64 MaximumPages{ 256 };
         bool m_Mapped[MaximumPages]{};
         bool m_Protected[MaximumPages]{};
         ABI::DriverContext m_Context{};

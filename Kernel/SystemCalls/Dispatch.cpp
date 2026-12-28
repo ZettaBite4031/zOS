@@ -12,7 +12,7 @@
 #include <Kernel/IPC/IpcSystemCalls.hpp>
 
 namespace Zos::Kernel::SystemCalls {
-    Memory::Uint64 DispatchNative(const Request& request, Context& context) noexcept {
+    Uint64 DispatchNative(const Request& request, Context& context) noexcept {
         if (!context.CurrentProcess.IsInitialized() || context.CurrentProcess.State() != Processes::ProcessState::Active ||
             !context.CurrentThread.IsInitialized() || context.CurrentThread.OwningProcess() != &context.CurrentProcess ||
             !context.CurrentScheduler.IsInitialized() || context.CurrentScheduler.CurrentThread() != &context.CurrentThread)

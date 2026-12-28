@@ -9,7 +9,7 @@ namespace Zos::Kernel::Scheduling {
 }
 
 namespace Zos::Kernel::Synchronization {
-    enum class EventResetMode : Memory::Uint32 {
+    enum class EventResetMode : Uint32 {
         Manual,
         Automatic,
     };
@@ -33,7 +33,7 @@ namespace Zos::Kernel::Synchronization {
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] bool IsSignaled() const noexcept { return m_Signaled; }
         [[nodiscard]] EventResetMode ResetMode() const noexcept { return m_Mode; }
-        [[nodiscard]] Memory::Uint64 WaiterCount() const noexcept { return m_Waiters.Count(); }
+        [[nodiscard]] Uint64 WaiterCount() const noexcept { return m_Waiters.Count(); }
 
         [[nodiscard]] bool Validate() const noexcept;
 

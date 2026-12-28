@@ -22,7 +22,7 @@ namespace Zos::Kernel::Objects {
         if (!object.IsObjectInitialized()) return HandleError::InvalidObject;
         if (rights == NoAccess || (rights & ~object.ValidRights()) != 0) return HandleError::InvalidRights;
 
-        for (Memory::Uint32 slot = 0; slot < Capacity; ++slot) {
+        for (Uint32 slot = 0; slot < Capacity; ++slot) {
             Entry& entry = m_Entries[slot];
             if (entry.Occupied || entry.Generation == 0) continue;
             if (!object.AddReference())
@@ -152,7 +152,7 @@ namespace Zos::Kernel::Objects {
 
         if (!m_Initialized) return false;
 
-        Memory::Uint32 occupied{};
+        Uint32 occupied{};
 
         for (const auto& entry : m_Entries) {
             if (!entry.Occupied) {

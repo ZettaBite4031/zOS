@@ -3,7 +3,7 @@
 #include <Kernel/Architecture/AMD64/Paging.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/ELF.hpp>
-#include <Kernel/Executables/ImageValidation.hpp>
+#include <Kernel/Support/Integer.hpp>
 #include <Kernel/Executables/UserExecutableLoader.hpp>
 #include <Kernel/Memory/Layout.hpp>
 #include <Kernel/Processes/Process.hpp>
@@ -13,6 +13,7 @@ namespace Zos::Kernel::Modules {
     namespace {
         using namespace Memory;
         using namespace Executables;
+        using namespace Integer;
 
         inline constexpr Uint64 MaximumDynamicEntries{ 1024 };
         inline constexpr Uint64 MaximumDynamicSymbols{ 4096 };
@@ -289,7 +290,7 @@ namespace Zos::Kernel::Modules {
 
                 Uint64 end{};
                 if (program.MemorySize > MaximumValue - program.VirtualAddress ||
-                    !AlignUp(program.VirtualAddress + program.MemorySize, PageSize, end))
+                    !TryAlignUp(program.VirtualAddress + program.MemorySize, PageSize, end))
                     return ModuleLoadError::InvalidImage;
 
                 const Uint64 segment_pages = (end - program.VirtualAddress) / PageSize;

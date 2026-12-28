@@ -75,13 +75,13 @@ namespace Zos::Kernel::Architecture::AMD64 {
     bool InitializeExecutionState() noexcept {
         if (g_ExecutionStateInitialized) return false;
 
-        Memory::Uint32 eax{}, ebx{}, ecx{}, edx{};
+        Uint32 eax{}, ebx{}, ecx{}, edx{};
         __asm__ volatile("cpuid" : "=a"(eax), "=b"(ebx), "=c"(ecx), "=d"(edx) : "a"(1), "c"(0));
 
-        constexpr Memory::Uint32 required{ (1U << 24) | (1U << 25) | (1U << 26) };
+        constexpr Uint32 required{ (1U << 24) | (1U << 25) | (1U << 26) };
         if ((edx & required) != required) return false;
 
-        Memory::Uint64 cr0{}, cr4{};
+        Uint64 cr0{}, cr4{};
         __asm__ volatile("mov %%cr0, %0" : "=r"(cr0));
         __asm__ volatile("mov %%cr4, %0" : "=r"(cr4));
 
@@ -89,14 +89,14 @@ namespace Zos::Kernel::Architecture::AMD64 {
 
         // No per-thread ownership exists yet for these user-visible features:
         // RDPMC permission, FSGSBASE, XSAVE/AVX, Key Locker, PKRU, CET, UINTR.
-        constexpr Memory::Uint64 unowned{ (1ULL << 8) | (1ULL << 16) | (1ULL << 18) | (1ULL << 19) |
+        constexpr Uint64 unowned{ (1ULL << 8) | (1ULL << 16) | (1ULL << 18) | (1ULL << 19) |
             (1ULL << 22) | (1ULL << 23) | (1ULL << 25) };
 
         cr4 = (cr4 | (1ULL << 9) | (1ULL << 10)) & ~unowned;
         __asm__ volatile("mov %0, %%cr0" : : "r"(cr0) : "memory");
         __asm__ volatile("mov %0, %%cr4" : : "r"(cr4) : "memory");
 
-        Memory::Uint64 actual_cr4{};
+        Uint64 actual_cr4{};
         __asm__ volatile("mov %%cr4, %0" : "=r"(actual_cr4));
         if ((actual_cr4 & unowned) != 0) return false;
 
@@ -111,19 +111,19 @@ namespace Zos::Kernel::Architecture::AMD64 {
     bool PrepareThreadContext(ThreadContext& context, const Memory::KernelStack& stack, ContextEntry entry, void* argument) noexcept {
         if (!g_ExecutionStateInitialized || !stack.IsInitialized() || entry == nullptr) return false;
 
-        const Memory::Uint64 bottom = stack.Bottom().Value();
-        const Memory::Uint64 top = stack.Top().Value();
-        if (bottom == 0 || top <= bottom || (top & 0xFULL) != 0 || top - bottom < 3 * sizeof(Memory::Uint64))
+        const Uint64 bottom = stack.Bottom().Value();
+        const Uint64 top = stack.Top().Value();
+        if (bottom == 0 || top <= bottom || (top & 0xFULL) != 0 || top - bottom < 3 * sizeof(Uint64))
             return false;
 
-        const Memory::Uint64 initial_rsp = top - 3 * sizeof(Memory::Uint64);
+        const Uint64 initial_rsp = top - 3 * sizeof(Uint64);
         if (!stack.Contains(Memory::VirtualAddress(initial_rsp))) return false;
 
-        auto* startup = reinterpret_cast<Memory::Uint64*>(initial_rsp);
+        auto* startup = reinterpret_cast<Uint64*>(initial_rsp);
 
-        startup[0] = reinterpret_cast<Memory::Uint64>(&ContextEntryTrampoline);
-        startup[1] = reinterpret_cast<Memory::Uint64>(entry);
-        startup[2] = reinterpret_cast<Memory::Uint64>(argument);
+        startup[0] = reinterpret_cast<Uint64>(&ContextEntryTrampoline);
+        startup[1] = reinterpret_cast<Uint64>(entry);
+        startup[2] = reinterpret_cast<Uint64>(argument);
 
         context = {};
         context.Rsp = initial_rsp;

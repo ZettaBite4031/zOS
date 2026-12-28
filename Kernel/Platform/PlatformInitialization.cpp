@@ -1,4 +1,10 @@
 #include <Kernel/Platform/PlatformInitialization.hpp>
+#include <Kernel/Boot/BootContext.hpp>
+#include <Kernel/Memory/MemoryState.hpp>
+#include <Kernel/Architecture/AMD64/ArchitectureState.hpp>
+#include <Kernel/Platform/PlatformState.hpp>
+#include <Kernel/Platform/PCI.hpp>
+#include <Kernel/Time/TimeState.hpp>
 
 #include <Kernel/Architecture/AMD64/LegacyPIC.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
@@ -38,5 +44,10 @@ namespace Zos::Kernel::Platform {
         const auto processor_error = platform.BootstrapProcessor.Initialize(0, platform.Apic, true);
         if (processor_error != Architecture::AMD64::ProcessorLocalInitializationError::Success)
             Diagnostics::Fatal("CPU", Architecture::AMD64::ProcessorLocal::Describe(processor_error));
+    }
+
+    void InitializeDevices(State& platform, Time::State& time, Memory::State& memory, Devices::DeviceManager& devices) noexcept {
+        PCI::Enumerate(platform.Acpi, memory, devices);
+        platform.Iommu.Initialize(platform.Acpi, memory, devices, time.Clock);
     }
 }

@@ -8,13 +8,13 @@ namespace Zos::Kernel::Processes {
 }
 
 namespace Zos::Kernel::Executables {
-    inline constexpr Memory::Uint64 MaximumStaticLoadSegments{ 8 };
-    inline constexpr Memory::Uint64 MaximumStaticProgramHeaders{ 64 };
-    inline constexpr Memory::Uint64 MaximumStaticUserImagePages{ 4096 };
-    inline constexpr Memory::Uint64 MaximumStaticUserStackPages{ 256 };
-    inline constexpr Memory::Uint64 MaximumStaticUserFileBytes{ 32 * 1024 * 1024 };
+    inline constexpr Uint64 MaximumStaticLoadSegments{ 8 };
+    inline constexpr Uint64 MaximumStaticProgramHeaders{ 64 };
+    inline constexpr Uint64 MaximumStaticUserImagePages{ 4096 };
+    inline constexpr Uint64 MaximumStaticUserStackPages{ 256 };
+    inline constexpr Uint64 MaximumStaticUserFileBytes{ 32 * 1024 * 1024 };
 
-    enum class UserExecutableLoadError : Memory::Uint32 {
+    enum class UserExecutableLoadError : Uint32 {
         Success,
         InvalidDependency,
         OutputAlreadyLoaded,
@@ -44,15 +44,15 @@ namespace Zos::Kernel::Executables {
 
     struct UserExecutableLoadOptions final {
         Memory::VirtualAddress StackBase{};
-        Memory::Uint64 StackPageCount{};
+        Uint64 StackPageCount{};
     };
 
     struct LoadedUserSegment final {
         Memory::VirtualSpan Virtual{};
         Memory::PhysicalAllocation Backing{};
         Memory::MappingOptions Mapping{};
-        Memory::Uint64 FileSize{};
-        Memory::Uint64 MemorySize{};
+        Uint64 FileSize{};
+        Uint64 MemorySize{};
     };
 
     /*
@@ -73,8 +73,8 @@ namespace Zos::Kernel::Executables {
         [[nodiscard]] Memory::VirtualAddress StackTop() const noexcept {
             return m_Stack.IsEmpty() ? Memory::VirtualAddress{} : m_Stack.Base + m_Stack.SizeBytes();
         }
-        [[nodiscard]] Memory::Uint64 SegmentCount() const noexcept { return m_SegmentCount; }
-        [[nodiscard]] const LoadedUserSegment& Segment(Memory::Uint64 index) const noexcept {
+        [[nodiscard]] Uint64 SegmentCount() const noexcept { return m_SegmentCount; }
+        [[nodiscard]] const LoadedUserSegment& Segment(Uint64 index) const noexcept {
             return m_Segments[index];
         }
 
@@ -88,7 +88,7 @@ namespace Zos::Kernel::Executables {
         Memory::VirtualAddress m_EntryPoint{};
         Memory::VirtualAddress m_StackGuard{};
         Memory::VirtualSpan m_Stack{};
-        Memory::Uint64 m_SegmentCount{};
+        Uint64 m_SegmentCount{};
         bool m_Loaded{};
     };
 
@@ -102,8 +102,8 @@ namespace Zos::Kernel::Executables {
          * external ELF interpreter is never trusted or invoked.
          */
         [[nodiscard]] static UserExecutableLoadError LoadStaticElf(
-            const Memory::Uint8* image,
-            Memory::Uint64 image_size,
+            const Uint8* image,
+            Uint64 image_size,
             Processes::Process& process,
             Memory::PhysicalMemoryManager& physical_memory,
             const UserExecutableLoadOptions& options,

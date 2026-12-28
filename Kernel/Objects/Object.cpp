@@ -29,7 +29,7 @@ namespace Zos::Kernel::Objects {
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
         if (!m_ObjectInitialized || m_ReferenceCount == 0 ||
-            m_ReferenceCount == ~Memory::Uint64{ 0 })
+            m_ReferenceCount == ~Uint64{ 0 })
             return false;
 
         ++m_ReferenceCount;

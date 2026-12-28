@@ -1,11 +1,11 @@
 #pragma once
 
-#include <Kernel/Memory/Memory.hpp>
+#include <Kernel/Support/Types.hpp>
 
 namespace Zos::Kernel::SystemCalls {
     struct Context;
 }
 
 namespace Zos::Kernel::Objects::SystemCalls {
-    [[nodiscard]] Memory::Uint64 CloseHandle(::Zos::Kernel::SystemCalls::Context& context, Memory::Uint64 raw_handle) noexcept;
+    [[nodiscard]] Uint64 CloseHandle(::Zos::Kernel::SystemCalls::Context& context, Uint64 raw_handle) noexcept;
 }

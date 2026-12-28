@@ -1,10 +1,10 @@
 #pragma once
 
-#include <Kernel/Memory/Memory.hpp>
+#include <Kernel/Support/Types.hpp>
 
 namespace Zos::Kernel::SystemCalls { struct Context; }
 
 namespace Zos::Kernel::Security::SystemCalls {
-    [[nodiscard]] Memory::Uint64 QueryProcessSecurity(::Zos::Kernel::SystemCalls::Context& context,
-        Memory::Uint64 output, Memory::Uint64 size) noexcept;
+    [[nodiscard]] Uint64 QueryProcessSecurity(::Zos::Kernel::SystemCalls::Context& context,
+        Uint64 output, Uint64 size) noexcept;
 }

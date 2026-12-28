@@ -1,9 +1,9 @@
 #pragma once
 
-#include <Kernel/Memory/Memory.hpp>
+#include <Kernel/Support/Types.hpp>
 
 namespace Zos::Kernel::Objects {
-    using AccessMask = Memory::Uint64;
+    using AccessMask = Uint64;
 
     inline constexpr AccessMask NoAccess{ 0 };
 
@@ -13,9 +13,9 @@ namespace Zos::Kernel::Objects {
     public:
         constexpr Handle() noexcept = default;
 
-        [[nodiscard]] static constexpr Handle FromValue(Memory::Uint64 value) noexcept { return Handle(value); }
+        [[nodiscard]] static constexpr Handle FromValue(Uint64 value) noexcept { return Handle(value); }
 
-        [[nodiscard]] constexpr Memory::Uint64 Value() const noexcept {
+        [[nodiscard]] constexpr Uint64 Value() const noexcept {
             return m_Value;
         }
 
@@ -23,12 +23,12 @@ namespace Zos::Kernel::Objects {
             return m_Value != 0 && EncodedSlot() != 0 && Generation() != 0;
         }
 
-        [[nodiscard]] constexpr Memory::Uint32 Slot() const noexcept {
-            return IsValid() ? static_cast<Memory::Uint32>(EncodedSlot() - 1) : ~Memory::Uint32{ 0 };
+        [[nodiscard]] constexpr Uint32 Slot() const noexcept {
+            return IsValid() ? static_cast<Uint32>(EncodedSlot() - 1) : ~Uint32{ 0 };
         }
 
-        [[nodiscard]] constexpr Memory::Uint32 Generation() const noexcept {
-            return static_cast<Memory::Uint32>(m_Value >> 32);
+        [[nodiscard]] constexpr Uint32 Generation() const noexcept {
+            return static_cast<Uint32>(m_Value >> 32);
         }
 
         [[nodiscard]] friend constexpr bool operator==(Handle left, Handle right) noexcept {
@@ -42,16 +42,16 @@ namespace Zos::Kernel::Objects {
     private:
         friend class HandleTable;
 
-        constexpr explicit Handle(Memory::Uint64 value) noexcept : m_Value(value) {}
+        constexpr explicit Handle(Uint64 value) noexcept : m_Value(value) {}
 
-        [[nodiscard]] static constexpr Handle Encode(Memory::Uint32 slot, Memory::Uint32 generation) noexcept {
-            return Handle((static_cast<Memory::Uint64>(generation) << 32) | static_cast<Memory::Uint64>(slot + 1));
+        [[nodiscard]] static constexpr Handle Encode(Uint32 slot, Uint32 generation) noexcept {
+            return Handle((static_cast<Uint64>(generation) << 32) | static_cast<Uint64>(slot + 1));
         }
 
-        [[nodiscard]] constexpr Memory::Uint32 EncodedSlot() const noexcept {
-            return static_cast<Memory::Uint32>(m_Value & 0xFFFFFFFFULL);
+        [[nodiscard]] constexpr Uint32 EncodedSlot() const noexcept {
+            return static_cast<Uint32>(m_Value & 0xFFFFFFFFULL);
         }
 
-        Memory::Uint64 m_Value{};
+        Uint64 m_Value{};
     };
 }

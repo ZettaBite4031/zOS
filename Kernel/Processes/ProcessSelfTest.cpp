@@ -7,7 +7,7 @@
 namespace Zos::Kernel::Processes::SelfTest {
     namespace {
         inline constexpr Memory::VirtualAddress ProbeAddress{ 0x0000010000000000ULL };
-        inline constexpr Memory::Uint64 ProbeValue{ 0x5A4F535041434531ULL };
+        inline constexpr Uint64 ProbeValue{ 0x5A4F535041434531ULL };
     }
 
     void VerifyKernelProcess(Process& process, Architecture::AMD64::PageMap& kernel_page_map) noexcept {

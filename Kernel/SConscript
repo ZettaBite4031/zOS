@@ -25,7 +25,7 @@ def EmbedUserImages(target, source, env):
     lines = ["#include <Kernel/Executables/EmbeddedUserImages.hpp>", "", "namespace Zos::Kernel::Executables {", "    namespace {"]
     for name, node in zip(names, source, strict=True):
         image = Path(str(node)).read_bytes()
-        lines.append(f"        alignas(16) const Memory::Uint8 g_{name}Image[]{{")
+        lines.append(f"        alignas(16) const Uint8 g_{name}Image[]{{")
         for offset in range(0, len(image), 16):
             lines.append("            " + ", ".join(f"0x{value:02X}" for value in image[offset:offset + 16]) + ",")
         lines.append("        };")
@@ -53,7 +53,7 @@ def EmbedModules(target, source, env):
     lines = ["#include <Kernel/Modules/EmbeddedModules.hpp>", "", "namespace Zos::Kernel::Modules {", "    namespace {"]
     for module, node in zip(modules, source, strict=True):
         image = Path(str(node)).read_bytes()
-        lines.append(f"        alignas(16) const Memory::Uint8 g_{module.Symbol}Image[]{{")
+        lines.append(f"        alignas(16) const Uint8 g_{module.Symbol}Image[]{{")
         for offset in range(0, len(image), 16):
             lines.append("            " + ", ".join(f"0x{value:02X}" for value in image[offset:offset + 16]) + ",")
         lines.append("        };")

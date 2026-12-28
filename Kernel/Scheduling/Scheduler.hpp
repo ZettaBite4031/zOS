@@ -4,7 +4,7 @@
 #include <Kernel/Scheduling/Thread.hpp>
 
 namespace Zos::Kernel::Scheduling {
-    enum class SchedulerInitializationError : Memory::Uint32 {
+    enum class SchedulerInitializationError : Uint32 {
         Success,
         AlreadyInitialized,
         InvalidDependency,
@@ -12,7 +12,7 @@ namespace Zos::Kernel::Scheduling {
         CurrentThreadInvalid,
     };
 
-    enum class SchedulerRegistrationError : Memory::Uint32 {
+    enum class SchedulerRegistrationError : Uint32 {
         Success,
         NotInitialized,
         InvalidThread,
@@ -20,7 +20,7 @@ namespace Zos::Kernel::Scheduling {
         AlreadyQueued,
     };
 
-    enum class SchedulerYieldError : Memory::Uint32 {
+    enum class SchedulerYieldError : Uint32 {
         Success,
         NotInitialized,
         InterruptsEnabled,
@@ -29,7 +29,7 @@ namespace Zos::Kernel::Scheduling {
         ContextSwitchFailed,
     };
 
-    enum class SchedulerPreemptionError : Memory::Uint32 {
+    enum class SchedulerPreemptionError : Uint32 {
         Success,
         NotInitialized,
         Disabled,
@@ -39,7 +39,7 @@ namespace Zos::Kernel::Scheduling {
         ContextSwitchFailed,
     };
 
-    enum class SchedulerBlockError : Memory::Uint32 {
+    enum class SchedulerBlockError : Uint32 {
         Success,
         NotInitialized,
         InterruptsEnabled,
@@ -50,7 +50,7 @@ namespace Zos::Kernel::Scheduling {
         ContextSwitchFailed,
     };
 
-    enum class SchedulerWakeError : Memory::Uint32 {
+    enum class SchedulerWakeError : Uint32 {
         Success,
         NotInitialized,
         InterruptsEnabled,
@@ -122,11 +122,11 @@ namespace Zos::Kernel::Scheduling {
             return m_Processor != nullptr ? m_Processor->CurrentThread : nullptr;
         }
 
-        [[nodiscard]] Memory::Uint64 ReadyCount() const noexcept { return m_ReadyCount; }
-        [[nodiscard]] Memory::Uint64 BlockedCount() const noexcept { return m_BlockedCount; }
-        [[nodiscard]] Memory::Uint64 SwitchCount() const noexcept { return m_SwitchCount; }
-        [[nodiscard]] Memory::Uint64 PreemptionCount() const noexcept { return m_PreemptionCount; }
-        [[nodiscard]] Memory::Uint64 TerminationCount() const noexcept { return m_TerminationCount; }
+        [[nodiscard]] Uint64 ReadyCount() const noexcept { return m_ReadyCount; }
+        [[nodiscard]] Uint64 BlockedCount() const noexcept { return m_BlockedCount; }
+        [[nodiscard]] Uint64 SwitchCount() const noexcept { return m_SwitchCount; }
+        [[nodiscard]] Uint64 PreemptionCount() const noexcept { return m_PreemptionCount; }
+        [[nodiscard]] Uint64 TerminationCount() const noexcept { return m_TerminationCount; }
 
         [[nodiscard]] static const char* Describe(SchedulerInitializationError error) noexcept;
         [[nodiscard]] static const char* Describe(SchedulerRegistrationError error) noexcept;
@@ -144,11 +144,11 @@ namespace Zos::Kernel::Scheduling {
         Thread* m_ReadyHead{};
         Thread* m_ReadyTail{};
 
-        Memory::Uint64 m_ReadyCount{};
-        Memory::Uint64 m_BlockedCount{};
-        Memory::Uint64 m_SwitchCount{};
-        Memory::Uint64 m_PreemptionCount{};
-        Memory::Uint64 m_TerminationCount{};
+        Uint64 m_ReadyCount{};
+        Uint64 m_BlockedCount{};
+        Uint64 m_SwitchCount{};
+        Uint64 m_PreemptionCount{};
+        Uint64 m_TerminationCount{};
 
         bool m_PreemptionEnabled{};
         bool m_Initialized{};

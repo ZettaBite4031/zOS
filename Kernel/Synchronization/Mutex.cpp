@@ -74,7 +74,7 @@ namespace Zos::Kernel::Synchronization {
                 Diagnostics::Fatal("Mutex", "invalid mutex during owner termination");
             mutex.DetachOwner();
             mutex.m_Abandoned = true;
-            Memory::Uint64 woken{};
+            Uint64 woken{};
             if (mutex.m_Waiters.WakeAll(scheduler, woken) != SynchronizationError::Success)
                 Diagnostics::Fatal("Mutex", "failed to wake abandoned mutex waiters");
         }

@@ -1,15 +1,17 @@
 #pragma once
 
-#include <Kernel/Architecture/AMD64/CPU.hpp>
-#include <Kernel/Platform/HPET.hpp>
+#include <Kernel/Support/Types.hpp>
+
+namespace Zos::Kernel::Architecture::AMD64 { class CpuInfo; }
+namespace Zos::Kernel::Platform { class Hpet; }
 
 namespace Zos::Kernel::Time {
-    enum class MonotonicClockSource : Memory::Uint32 {
+    enum class MonotonicClockSource : Uint32 {
         Hpet,
         InvariantTsc,
     };
 
-    enum class MonotonicClockInitializationError : Memory::Uint32 {
+    enum class MonotonicClockInitializationError : Uint32 {
         Success,
         AlreadyInitialized,
         InvalidDependency,
@@ -29,28 +31,28 @@ namespace Zos::Kernel::Time {
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] MonotonicClockSource Source() const noexcept { return m_Source; }
 
-        [[nodiscard]] Memory::Uint64 FrequencyHz() const noexcept { return m_FrequencyHz; }
-        [[nodiscard]] Memory::Uint64 Ticks() const noexcept;
+        [[nodiscard]] Uint64 FrequencyHz() const noexcept { return m_FrequencyHz; }
+        [[nodiscard]] Uint64 Ticks() const noexcept;
 
-        [[nodiscard]] Memory::Uint64 Nanoseconds() const noexcept;
-        [[nodiscard]] Memory::Uint64 Microseconds() const noexcept { return Nanoseconds() / 1'000ULL; }
-        [[nodiscard]] Memory::Uint64 Milliseconds() const noexcept { return Nanoseconds() / 1'000'000ULL; }
+        [[nodiscard]] Uint64 Nanoseconds() const noexcept;
+        [[nodiscard]] Uint64 Microseconds() const noexcept { return Nanoseconds() / 1'000ULL; }
+        [[nodiscard]] Uint64 Milliseconds() const noexcept { return Nanoseconds() / 1'000'000ULL; }
 
         [[nodiscard]] static const char* SourceName(MonotonicClockSource source) noexcept;
         [[nodiscard]] static const char* Describe(MonotonicClockInitializationError error) noexcept;
 
     private:
-        [[nodiscard]] bool CalibrateInvariantTsc(const Platform::Hpet& hpet, Memory::Uint64& frequency_hz) const noexcept;
-        [[nodiscard]] Memory::Uint64 CurrentTicks() const noexcept;
-        [[nodiscard]] Memory::Uint64 TscTicksToNanoseconds(Memory::Uint64 ticks) const noexcept;
+        [[nodiscard]] bool CalibrateInvariantTsc(const Platform::Hpet& hpet, Uint64& frequency_hz) const noexcept;
+        [[nodiscard]] Uint64 CurrentTicks() const noexcept;
+        [[nodiscard]] Uint64 TscTicksToNanoseconds(Uint64 ticks) const noexcept;
 
         void Print(const Architecture::AMD64::CpuInfo& cpu, bool tsc_calibration_attempted) const noexcept;
 
         const Platform::Hpet* m_Hpet{};
 
         MonotonicClockSource m_Source{ MonotonicClockSource::Hpet };
-        Memory::Uint64 m_FrequencyHz{};
-        Memory::Uint64 m_InitialTicks{};
+        Uint64 m_FrequencyHz{};
+        Uint64 m_InitialTicks{};
 
         bool m_Initialized{};
     };

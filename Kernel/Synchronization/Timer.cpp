@@ -26,15 +26,15 @@ namespace Zos::Kernel::Synchronization {
         return m_Waiters.BlockCurrent(scheduler);
     }
 
-    SynchronizationError Timer::Arm(const Time::MonotonicClock& clock, Memory::Uint64 duration_nanoseconds) noexcept {
+    SynchronizationError Timer::Arm(const Time::MonotonicClock& clock, Uint64 duration_nanoseconds) noexcept {
         if (!m_Initialized) return SynchronizationError::NotInitialized;
         if (!clock.IsInitialized() || duration_nanoseconds == 0)
             return SynchronizationError::InvalidDependency;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
-        const Memory::Uint64 now = clock.Nanoseconds();
-        if (duration_nanoseconds > Memory::MaximumValue - now)
+        const Uint64 now = clock.Nanoseconds();
+        if (duration_nanoseconds > MaximumValue - now)
             return SynchronizationError::LimitExceeded;
 
         if (m_Armed && !RemoveFromArmedList())
@@ -86,7 +86,7 @@ namespace Zos::Kernel::Synchronization {
         s_ArmedHead = this;
     }
 
-    void Timer::Poll(Memory::Uint64 now_nanoseconds, Scheduling::Scheduler& scheduler) noexcept {
+    void Timer::Poll(Uint64 now_nanoseconds, Scheduling::Scheduler& scheduler) noexcept {
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
         Timer** link = &s_ArmedHead;
@@ -108,7 +108,7 @@ namespace Zos::Kernel::Synchronization {
             timer->m_Armed = false;
             timer->m_Signaled = true;
 
-            Memory::Uint64 woken{};
+            Uint64 woken{};
 
             const SynchronizationError wake_error = timer->m_Waiters.WakeAll(scheduler, woken);
             if (wake_error != SynchronizationError::Success)

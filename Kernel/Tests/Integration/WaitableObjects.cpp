@@ -168,7 +168,7 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
                 state.Marker != Contract::CompletionMarker ||
                 state.Acquired != static_cast<Contract::Uint64>(acquired) ||
                 state.Released != static_cast<Contract::Uint64>(released) ||
-                !exit.Valid || exit.Status != static_cast<Memory::Uint32>(Contract::TestExitStatus) ||
+                !exit.Valid || exit.Status != static_cast<Uint32>(Contract::TestExitStatus) ||
                 instance.ProcessObject().FaultRecord().Valid ||
                 instance.MainThread().State() != Scheduling::ThreadState::Terminated ||
                 !instance.ProcessObject().Handles().Validate() ||

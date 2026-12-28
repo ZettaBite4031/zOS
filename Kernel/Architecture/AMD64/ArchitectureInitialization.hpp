@@ -1,9 +1,10 @@
 #pragma once
 
-#include <Kernel/Architecture/AMD64/ArchitectureState.hpp>
-#include <Kernel/Memory/MemoryState.hpp>
+namespace Zos::Kernel::Memory { struct State; }
 
 namespace Zos::Kernel::Architecture::AMD64 {
+    struct State;
+
     /*
      * Establishes CPU capability state plus kernel-owned descriptor and
      * exception/interrupt entry infrastructure.

@@ -13,12 +13,12 @@
 
 namespace Zos::Kernel::Synchronization::SystemCalls {
     namespace {
-        [[nodiscard]] Memory::Uint64 Result(SynchronizationError error) noexcept {
+        [[nodiscard]] Uint64 Result(SynchronizationError error) noexcept {
             return error == SynchronizationError::Success ? 0 : ABI::InvalidSystemCallResult;
         }
     }
 
-    Memory::Uint64 WaitForObject(::Zos::Kernel::SystemCalls::Context& context, Memory::Uint64 raw_handle) noexcept {
+    Uint64 WaitForObject(::Zos::Kernel::SystemCalls::Context& context, Uint64 raw_handle) noexcept {
         Objects::ObjectReference<Objects::Object> object{};
 
         const Objects::HandleError handle_error = context.CurrentProcess.Handles().AcquireAny(Objects::Handle::FromValue(raw_handle), WaitRight, object);
@@ -32,10 +32,10 @@ namespace Zos::Kernel::Synchronization::SystemCalls {
         case Objects::ObjectType::Timer: error = static_cast<Timer&>(*object).Wait(context.CurrentScheduler); break;
         default: return ABI::InvalidSystemCallResult;
         }
-        return error == SynchronizationError::Abandoned ? static_cast<Memory::Uint64>(ABI::WaitStatus::Abandoned) : Result(error);
+        return error == SynchronizationError::Abandoned ? static_cast<Uint64>(ABI::WaitStatus::Abandoned) : Result(error);
     }
 
-    Memory::Uint64 SignalEvent(::Zos::Kernel::SystemCalls::Context& context, Memory::Uint64 raw_handle) noexcept {
+    Uint64 SignalEvent(::Zos::Kernel::SystemCalls::Context& context, Uint64 raw_handle) noexcept {
         Objects::ObjectReference<Event> event{};
 
         const Objects::HandleError error = context.CurrentProcess.Handles().Acquire(Objects::Handle::FromValue(raw_handle), EventSignalRight, event);
@@ -43,7 +43,7 @@ namespace Zos::Kernel::Synchronization::SystemCalls {
         return Result(event->Signal(context.CurrentScheduler));
     }
 
-    Memory::Uint64 ResetEvent(::Zos::Kernel::SystemCalls::Context& context, Memory::Uint64 raw_handle) noexcept {
+    Uint64 ResetEvent(::Zos::Kernel::SystemCalls::Context& context, Uint64 raw_handle) noexcept {
         Objects::ObjectReference<Event> event{};
 
         const Objects::HandleError error = context.CurrentProcess.Handles().Acquire(Objects::Handle::FromValue(raw_handle), EventResetRight, event);
@@ -51,7 +51,7 @@ namespace Zos::Kernel::Synchronization::SystemCalls {
         return Result(event->Reset());
     }
 
-    Memory::Uint64 ReleaseSemaphore(::Zos::Kernel::SystemCalls::Context& context, Memory::Uint64 raw_handle, Memory::Uint64 count) noexcept {
+    Uint64 ReleaseSemaphore(::Zos::Kernel::SystemCalls::Context& context, Uint64 raw_handle, Uint64 count) noexcept {
         Objects::ObjectReference<Semaphore> semaphore{};
 
         const Objects::HandleError error = context.CurrentProcess.Handles().Acquire(Objects::Handle::FromValue(raw_handle), SemaphoreReleaseRight, semaphore);
@@ -59,7 +59,7 @@ namespace Zos::Kernel::Synchronization::SystemCalls {
         return Result(semaphore->Release(context.CurrentScheduler, count));
     }
 
-    Memory::Uint64 ReleaseMutex(::Zos::Kernel::SystemCalls::Context& context, Memory::Uint64 raw_handle) noexcept {
+    Uint64 ReleaseMutex(::Zos::Kernel::SystemCalls::Context& context, Uint64 raw_handle) noexcept {
         Objects::ObjectReference<Mutex> mutex{};
 
         const Objects::HandleError error = context.CurrentProcess.Handles().Acquire(Objects::Handle::FromValue(raw_handle), MutexReleaseRight, mutex);

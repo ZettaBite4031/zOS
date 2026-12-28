@@ -1,6 +1,6 @@
 #include <Kernel/Architecture/AMD64/Stack.hpp>
 
-extern "C" [[noreturn]] void SwitchToPermanentKernelStack(Zos::Kernel::Memory::Uint64 stack_top, void(*continuation)(void*) noexcept, void* context) noexcept;
+extern "C" [[noreturn]] void SwitchToPermanentKernelStack(Zos::Kernel::Uint64 stack_top, void(*continuation)(void*) noexcept, void* context) noexcept;
 
 __asm__(
     ".pushsection "
@@ -55,7 +55,7 @@ __asm__(
 );
 
 namespace Zos::Kernel {
-    void SwitchToPermanentKernelStack(Zos::Kernel::Memory::Uint64 stack_top, void(*continuation)(void*) noexcept, void* context) noexcept {
+    void SwitchToPermanentKernelStack(Zos::Kernel::Uint64 stack_top, void(*continuation)(void*) noexcept, void* context) noexcept {
         ::SwitchToPermanentKernelStack(stack_top, continuation, context);
     }
 }

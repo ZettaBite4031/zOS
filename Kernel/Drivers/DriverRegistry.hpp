@@ -28,7 +28,7 @@ namespace Zos::Kernel::Drivers {
         };
 
         Driver m_Drivers[MaximumDrivers]{};
-        Memory::Uint32 m_Count{};
+        Uint32 m_Count{};
         bool m_Initialized{};
     };
 }

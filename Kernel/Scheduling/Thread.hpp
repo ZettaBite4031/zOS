@@ -16,19 +16,19 @@ namespace Zos::Kernel::Synchronization {
 }
 
 namespace Zos::Kernel::Scheduling {
-    using ThreadId = Memory::Uint64;
+    using ThreadId = Uint64;
     using ThreadEntry = void(*)(void* context) noexcept;
 
     inline constexpr Objects::AccessMask ThreadQuery{ 1ULL << 0 };
 
-    enum class ThreadState : Memory::Uint32 {
+    enum class ThreadState : Uint32 {
         Ready,
         Running,
         Blocked,
         Terminated,
     };
 
-    enum class ThreadInitializationError : Memory::Uint32 {
+    enum class ThreadInitializationError : Uint32 {
         Success,
         AlreadyInitialized,
         InvalidDependency,
@@ -38,7 +38,7 @@ namespace Zos::Kernel::Scheduling {
         ObjectInitializationFailed,
     };
 
-    enum class ThreadSwitchError : Memory::Uint32 {
+    enum class ThreadSwitchError : Uint32 {
         Success,
         InvalidThread,
         InterruptsEnabled,
@@ -53,7 +53,7 @@ namespace Zos::Kernel::Scheduling {
         ResumeKernelPrivilegeStackMismatch,
     };
 
-    enum class ThreadUserModeError : Memory::Uint32 {
+    enum class ThreadUserModeError : Uint32 {
         Success,
         NotInitialized,
         AlreadyConfigured,
@@ -75,7 +75,7 @@ namespace Zos::Kernel::Scheduling {
         [[nodiscard]] ThreadInitializationError InitializeBootstrap(ThreadId id, Processes::Process& owning_process, Memory::KernelStack& current_stack) noexcept;
 
         [[nodiscard]] ThreadInitializationError InitializeKernel(ThreadId id, Processes::Process& owning_process, ThreadEntry entry, void* entry_context, Memory::PhysicalMemoryManager& physical_memory,
-            Memory::VirtualAddressAllocator& virtual_addresses, Architecture::AMD64::PageMap& page_map, Memory::Uint64 stack_page_count) noexcept;
+            Memory::VirtualAddressAllocator& virtual_addresses, Architecture::AMD64::PageMap& page_map, Uint64 stack_page_count) noexcept;
 
         [[nodiscard]] ThreadSwitchError SwitchTo(Thread& next) noexcept;
 
@@ -116,7 +116,7 @@ namespace Zos::Kernel::Scheduling {
         friend class ::Zos::Kernel::Synchronization::WaitQueue;
         friend class ::Zos::Kernel::Synchronization::Mutex;
 
-        enum class TransferDisposition : Memory::Uint8 {
+        enum class TransferDisposition : Uint8 {
             Ready,
             Blocked,
             Terminated,

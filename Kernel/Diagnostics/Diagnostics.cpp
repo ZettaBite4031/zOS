@@ -2,7 +2,7 @@
 
 namespace Zos::Kernel::Diagnostics {
     namespace {
-        constexpr Memory::Uint16 DebugPort{ 0xE9 };
+        constexpr Uint16 DebugPort{ 0xE9 };
         constexpr char HexDigits[]{ "0123456789ABCDEF" };
     }
 
@@ -23,12 +23,12 @@ namespace Zos::Kernel::Diagnostics {
         }
     }
 
-    void WriteHex(Memory::Uint64 value) noexcept {
+    void WriteHex(Uint64 value) noexcept {
         Write("0x");
 
         bool emitted_digit = false;
         for (int shift = 60; shift >= 0; shift -= 4) {
-            const auto digit = static_cast<Memory::Uint8>((value >> shift) & 0x0F);
+            const auto digit = static_cast<Uint8>((value >> shift) & 0x0F);
             if (digit != 0 || emitted_digit || shift == 0) {
                 WriteChar(HexDigits[digit]);
                 emitted_digit = true;
@@ -36,12 +36,12 @@ namespace Zos::Kernel::Diagnostics {
         }
     }
 
-    void WriteDecimal(Memory::Uint64 value) noexcept {
+    void WriteDecimal(Uint64 value) noexcept {
         char buffer[21]{};
-        Memory::Uint64 position{ sizeof(buffer) };
+        Uint64 position{ sizeof(buffer) };
 
         do {
-            const auto digit = static_cast<Memory::Uint8>(value % 10);
+            const auto digit = static_cast<Uint8>(value % 10);
             buffer[--position] = static_cast<char>('0' + digit);
             value /= 10;
         } while (value != 0);

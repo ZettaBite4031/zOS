@@ -15,17 +15,17 @@ namespace Zos::Kernel::Scheduling {
 }
 
 namespace Zos::Kernel::Processes {
-    using ProcessId = Memory::Uint64;
+    using ProcessId = Uint64;
 
     inline constexpr Objects::AccessMask ProcessQuery{ 1ULL << 0 };
 
-    enum class ProcessState : Memory::Uint32 {
+    enum class ProcessState : Uint32 {
         Active,
         Terminating,
         Terminated,
     };
 
-    enum class ProcessInitializationError : Memory::Uint32 {
+    enum class ProcessInitializationError : Uint32 {
         Success,
         AlreadyInitialized,
         InvalidDependency,
@@ -39,14 +39,14 @@ namespace Zos::Kernel::Processes {
 
     struct ProcessFaultRecord final {
         bool Valid{};
-        Memory::Uint64 ThreadId{};
+        Uint64 ThreadId{};
         UserFault Fault{};
     };
 
     struct ProcessExitRecord final {
         bool Valid{};
-        Memory::Uint64 ThreadId{};
-        Memory::Uint32 Status{};
+        Uint64 ThreadId{};
+        Uint32 Status{};
     };
 
     class Process final : public Objects::Object {
@@ -78,7 +78,7 @@ namespace Zos::Kernel::Processes {
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] ProcessId Id() const noexcept { return m_Id; }
         [[nodiscard]] ProcessState State() const noexcept { return m_State; }
-        [[nodiscard]] Memory::Uint64 ThreadCount() const noexcept { return m_ThreadCount; }
+        [[nodiscard]] Uint64 ThreadCount() const noexcept { return m_ThreadCount; }
         [[nodiscard]] const Security::Token& SecurityToken() const noexcept { return m_SecurityToken; }
         [[nodiscard]] bool InitialCapabilitiesOpen() const noexcept { return m_InitialCapabilitiesOpen; }
 
@@ -99,8 +99,8 @@ namespace Zos::Kernel::Processes {
         [[nodiscard]] Modules::ModuleManager& Modules() noexcept { return m_Modules; }
         [[nodiscard]] const Modules::ModuleManager& Modules() const noexcept { return m_Modules; }
 
-        [[nodiscard]] bool BeginUserFaultTermination(Memory::Uint64 thread_id, const UserFault& fault) noexcept;
-        [[nodiscard]] bool BeginNormalExit(Memory::Uint64 thread_id, Memory::Uint32 status) noexcept;
+        [[nodiscard]] bool BeginUserFaultTermination(Uint64 thread_id, const UserFault& fault) noexcept;
+        [[nodiscard]] bool BeginNormalExit(Uint64 thread_id, Uint32 status) noexcept;
 
         [[nodiscard]] bool OwnsThread(const Scheduling::Thread& thread) const noexcept;
 
@@ -134,7 +134,7 @@ namespace Zos::Kernel::Processes {
 
         Scheduling::Thread* m_ThreadHead{};
         Scheduling::Thread* m_ThreadTail{};
-        Memory::Uint64 m_ThreadCount{};
+        Uint64 m_ThreadCount{};
         ProcessFaultRecord m_FaultRecord{};
         ProcessExitRecord m_ExitRecord{};
 
@@ -143,5 +143,5 @@ namespace Zos::Kernel::Processes {
     };
 
     [[noreturn]] void HandleCurrentUserFault(const UserFault& fault) noexcept;
-    [[noreturn]] void ExitCurrentUserProcess(Memory::Uint64 status) noexcept;
+    [[noreturn]] void ExitCurrentUserProcess(Uint64 status) noexcept;
 }

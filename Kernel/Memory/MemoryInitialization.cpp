@@ -1,4 +1,7 @@
 #include <Kernel/Memory/MemoryInitialization.hpp>
+#include <Boot/Protocol.hpp>
+#include <Kernel/Boot/BootContext.hpp>
+#include <Kernel/Memory/MemoryState.hpp>
 #include <Kernel/Memory/MemorySelfTest.hpp>
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>

@@ -86,7 +86,7 @@ namespace Zos::Kernel::Tests::Integration::ObjectHandles {
                 Diagnostics::Fatal("Object", "userspace handle contract failed");
 
             const auto& exit = instance.ProcessObject().ExitRecord();
-            if (!exit.Valid || exit.Status != static_cast<Memory::Uint32>(TestExitStatus) ||
+            if (!exit.Valid || exit.Status != static_cast<Uint32>(TestExitStatus) ||
                 instance.ProcessObject().FaultRecord().Valid ||
                 instance.MainThread().State() != Scheduling::ThreadState::Terminated)
                 Diagnostics::Fatal("Object", "object test process did not exit cleanly");

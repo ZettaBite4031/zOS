@@ -1,10 +1,10 @@
 #pragma once
 
-#include <Kernel/Memory/Memory.hpp>
+#include <Kernel/Support/Types.hpp>
 
 namespace Zos::Kernel::Architecture::AMD64 {
-    [[nodiscard]] inline Memory::Uint8 ReadPort8(Memory::Uint16 port) noexcept {
-        Memory::Uint8 value{};
+    [[nodiscard]] inline Uint8 ReadPort8(Uint16 port) noexcept {
+        Uint8 value{};
 
         __asm__ volatile(
             "inb %1, %0"
@@ -16,7 +16,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         return value;
     }
 
-    inline void WritePort8(Memory::Uint16 port, Memory::Uint8 value) noexcept {
+    inline void WritePort8(Uint16 port, Uint8 value) noexcept {
         __asm__ volatile(
             "outb %0, %1"
             :

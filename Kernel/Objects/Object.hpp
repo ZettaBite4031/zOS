@@ -1,12 +1,12 @@
 #pragma once
 
-#include <Kernel/Memory/Memory.hpp>
+#include <Kernel/Support/Types.hpp>
 #include <Kernel/Security/Policy.hpp>
 
 namespace Zos::Kernel::Objects {
-    using ObjectId = Memory::Uint64;
+    using ObjectId = Uint64;
 
-    enum class ObjectType : Memory::Uint32 {
+    enum class ObjectType : Uint32 {
         Invalid,
         Process,
         Thread,
@@ -35,7 +35,7 @@ namespace Zos::Kernel::Objects {
         [[nodiscard]] bool IsObjectInitialized() const noexcept { return m_ObjectInitialized; }
         [[nodiscard]] ObjectType Type() const noexcept { return m_Type; }
         [[nodiscard]] ObjectId Id() const noexcept { return m_ObjectId; }
-        [[nodiscard]] Memory::Uint64 ReferenceCount() const noexcept { return m_ReferenceCount; }
+        [[nodiscard]] Uint64 ReferenceCount() const noexcept { return m_ReferenceCount; }
 
         [[nodiscard]] AccessMask ValidRights() const noexcept;
         [[nodiscard]] const Security::SecurityDescriptor& SecurityPolicy() const noexcept { return m_SecurityPolicy; }
@@ -54,7 +54,7 @@ namespace Zos::Kernel::Objects {
         [[nodiscard]] bool ReleaseReference() noexcept;
 
         ObjectId m_ObjectId{};
-        Memory::Uint64 m_ReferenceCount{};
+        Uint64 m_ReferenceCount{};
         ObjectType m_Type{ ObjectType::Invalid };
         Security::SecurityDescriptor m_SecurityPolicy{};
         bool m_SecurityPolicyInstalled{};

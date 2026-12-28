@@ -18,8 +18,8 @@ namespace Zos::Kernel::IPC {
         return PortError::Success;
     }
 
-    PortError Port::Send(const Processes::Process& sender, Memory::Uint64 type,
-        Memory::Uint64 data0, Memory::Uint64 data1, Memory::Uint64 data2, Memory::Uint64 data3,
+    PortError Port::Send(const Processes::Process& sender, Uint64 type,
+        Uint64 data0, Uint64 data1, Uint64 data2, Uint64 data3,
         Scheduling::Scheduler& scheduler) noexcept {
         if (!m_Initialized) return PortError::NotInitialized;
         if (!sender.IsInitialized() || sender.State() != Processes::ProcessState::Active || !sender.SecurityToken().IsValid())
@@ -31,7 +31,7 @@ namespace Zos::Kernel::IPC {
         if (m_Count >= Capacity)
             return PortError::QueueFull;
 
-        const Memory::Uint64 insertion_index = m_Tail;
+        const Uint64 insertion_index = m_Tail;
         m_Messages[insertion_index] = ABI::IpcMessage{
             .SenderProcessId = sender.Id(),
             .Type = type,

@@ -5,8 +5,6 @@
 namespace Zos::Kernel::Architecture::AMD64 {
     namespace {
         using Memory::PhysicalAddress;
-        using Memory::Uint32;
-        using Memory::Uint64;
 
         inline constexpr Uint32 ApicBaseMsr{ 0x1Bu };
 
@@ -206,7 +204,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         WriteRegister(EndOfInterruptRegisterOffset, 0);
     }
 
-    bool LocalApic::ConfigureTimer(Memory::Uint8 vector, LocalApicTimerMode mode, LocalApicTimerDivide divide, bool masked) noexcept {
+    bool LocalApic::ConfigureTimer(Uint8 vector, LocalApicTimerMode mode, LocalApicTimerDivide divide, bool masked) noexcept {
         if (!m_Initialized || InterruptManager::VectorClass(vector) != InterruptVectorClass::LocalApic)
             return false;
 
@@ -270,7 +268,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
     bool LocalApic::MadtContainsEnabledProcessor(const Platform::ACPI::Madt& madt, Uint32 apic_id) noexcept {
         const Platform::ACPI::MadtStatistics& statistics = madt.Statistics();
 
-        for (Memory::Uint64 i = 0; i < statistics.ProcessorLocalX2ApicCount; i++) {
+        for (Uint64 i = 0; i < statistics.ProcessorLocalX2ApicCount; i++) {
             const Platform::ACPI::ProcessorLocalX2ApicEntry* processor = madt.ProcessorLocalX2Apic(i);
             if (processor == nullptr) continue;
 
@@ -279,7 +277,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
                 return true;
         }
 
-        for (Memory::Uint64 i = 0; i < statistics.ProcessorLocalApicCount; i++) {
+        for (Uint64 i = 0; i < statistics.ProcessorLocalApicCount; i++) {
             const Platform::ACPI::ProcessorLocalApicEntry* processor = madt.ProcessorLocalApic(i);
             if (processor == nullptr) continue;
 

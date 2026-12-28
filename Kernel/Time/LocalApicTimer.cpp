@@ -9,9 +9,6 @@
 
 namespace Zos::Kernel::Time {
     namespace {
-        using Memory::MaximumValue;
-        using Memory::Uint32;
-        using Memory::Uint64;
 
         inline constexpr Uint64 NanosecondsPerSecond{ 1'000'000'000ULL };
 

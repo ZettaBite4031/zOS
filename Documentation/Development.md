@@ -31,7 +31,7 @@ Debug adds `-O0 -g -fno-omit-frame-pointer`; Release adds `-O2 -g` and retains d
 
 UEFI builds use the Microsoft x64 ABI and COFF/EFI subsystem. Kernel/native user images use ELF64 AMD64 and the SysV C++ ABI. Kernel code has no hosted runtime, RTTI, exceptions, red zone, or compiler FP/SIMD register use. The user runtime has its own startup and memory primitives. Ordinary kernel `new` failure is fatal; deliberate recoverable allocation uses the explicit fallible interfaces.
 
-`BuildSystem/UserImages.py` is the single image registry. It determines source directories, variant definitions, symbol names, verification, and embedding order. Relative source paths and original extensions remain in object names, so nested `Main.cpp` files and `Foo.c`/`Foo.cpp` cannot silently overwrite each other. Per-program SConscript files are no longer needed.
+`BuildSystem/UserImages.py` is the single image registry. It determines source directories, variant definitions, symbol names, verification, and embedding order. Relative source paths and original extensions remain in object names, so nested `Main.cpp` files and `Foo.c`/`Foo.cpp` cannot silently overwrite each other. Per-program SConscript files are no longer needed. The registry also selects an explicit executable layout in `User/Linker/`: Static (ordinary static ELF), FixedState (regression state at 0x40010000), SystemService (bootstrap section at 0x40010000), or Dynamic (PT_DYNAMIC and relocation sections). ZDL and driver scripts remain independent; their image and admission contracts differ.
 
 ## Profiles and outputs
 

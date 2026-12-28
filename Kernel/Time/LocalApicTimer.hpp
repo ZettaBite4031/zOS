@@ -6,7 +6,7 @@
 #include <Kernel/Time/Clock.hpp>
 
 namespace Zos::Kernel::Time {
-    enum class LocalApicTimerInitializationError : Memory::Uint32 {
+    enum class LocalApicTimerInitializationError : Uint32 {
         Success,
         AlreadyInitialized,
         InvalidDependency,
@@ -35,10 +35,10 @@ namespace Zos::Kernel::Time {
         [[nodiscard]] bool EnableAndVerifyInterruptDelivery() noexcept;
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
-        [[nodiscard]] Memory::Uint64 FrequencyHz() const noexcept { return m_FrequencyHz; }
-        [[nodiscard]] Memory::Uint32 ReloadCount() const noexcept { return m_ReloadCount; }
-        [[nodiscard]] Memory::Uint64 InterruptCount() const noexcept { return m_InterruptCount; }
-        [[nodiscard]] Memory::Uint64 ObservedRateHz() const noexcept { return m_ObservedRateHz; }
+        [[nodiscard]] Uint64 FrequencyHz() const noexcept { return m_FrequencyHz; }
+        [[nodiscard]] Uint32 ReloadCount() const noexcept { return m_ReloadCount; }
+        [[nodiscard]] Uint64 InterruptCount() const noexcept { return m_InterruptCount; }
+        [[nodiscard]] Uint64 ObservedRateHz() const noexcept { return m_ObservedRateHz; }
         [[nodiscard]] bool ProcessorLocalObservedInInterrupt() const noexcept { return m_ProcessorLocalObserved; }
         [[nodiscard]] bool UserModeObservedInInterrupt() const noexcept { return m_UserModeObserved; }
 
@@ -55,13 +55,13 @@ namespace Zos::Kernel::Time {
         const MonotonicClock* m_Clock{};
         const Architecture::AMD64::ProcessorLocal* m_Processor{};
 
-        Memory::Uint64 m_FrequencyHz{};
-        Memory::Uint64 m_ObservedRateHz{};
-        Memory::Uint32 m_ReloadCount{};
+        Uint64 m_FrequencyHz{};
+        Uint64 m_ObservedRateHz{};
+        Uint32 m_ReloadCount{};
 
-        volatile Memory::Uint64 m_InterruptCount{};
-        volatile Memory::Uint64 m_FirstInterruptNanoseconds{};
-        volatile Memory::Uint64 m_LastInterruptNanoseconds{};
+        volatile Uint64 m_InterruptCount{};
+        volatile Uint64 m_FirstInterruptNanoseconds{};
+        volatile Uint64 m_LastInterruptNanoseconds{};
         volatile bool m_ProcessorLocalObserved{};
         volatile bool m_UserModeObserved{};
 

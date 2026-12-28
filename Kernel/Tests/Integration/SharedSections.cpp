@@ -116,7 +116,7 @@ namespace Zos::Kernel::Tests::Integration::SharedSections {
             if (state.ProcessId != expected_pid || state.MappedAddress == 0 || state.HandleClosed != 1 || state.Completed != 1 ||
                 state.Marker != Contract::CompletionMarker || state.ProtectionRejected != static_cast<Contract::Uint64>(protection_probe) ||
                 (!protection_probe && state.SharedDataVerified != 1) || !exit.Valid ||
-                exit.Status != static_cast<Memory::Uint32>(Contract::TestExitStatus) ||
+                exit.Status != static_cast<Uint32>(Contract::TestExitStatus) ||
                 instance.ProcessObject().FaultRecord().Valid ||
                 instance.MainThread().State() != Scheduling::ThreadState::Terminated ||
                 instance.ProcessObject().Mappings().ViewCount() != 0 ||

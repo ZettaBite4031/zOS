@@ -2,6 +2,7 @@
 
 #include <ABI/Drivers.hpp>
 #include <Kernel/Objects/Object.hpp>
+#include <Kernel/Memory/Memory.hpp>
 #include <Kernel/Devices/Interfaces.hpp>
 
 namespace Zos::Kernel::Drivers { class DriverRegistry; }
@@ -24,11 +25,11 @@ namespace Zos::Kernel::Devices {
         [[nodiscard]] Memory::PhysicalAddress Configuration() const noexcept { return m_Configuration; }
         [[nodiscard]] Memory::PhysicalSpan Ecam() const noexcept { return m_Ecam; }
         [[nodiscard]] bool ResourcesReady() const noexcept { return m_ResourcesReady; }
-        [[nodiscard]] const ABI::ResourceInformation& Resource(Memory::Uint32 index) const noexcept { return m_Resources[index]; }
+        [[nodiscard]] const ABI::ResourceInformation& Resource(Uint32 index) const noexcept { return m_Resources[index]; }
 
         [[nodiscard]] bool SetResources(const ABI::ResourceInformation (&resources)[6]) noexcept {
             if (!IsObjectInitialized() || m_ResourcesReady || m_Driver != 0) return false;
-            for (Memory::Uint32 i = 0; i < 6; i++) m_Resources[i] = resources[i];
+            for (Uint32 i = 0; i < 6; i++) m_Resources[i] = resources[i];
             m_ResourcesReady = true;
             return true;
         }
@@ -68,19 +69,19 @@ namespace Zos::Kernel::Devices {
 
     class DeviceManager final {
     public:
-        inline static constexpr Memory::Uint32 MaximumDevices{ 256 };
+        inline static constexpr Uint32 MaximumDevices{ 256 };
 
         [[nodiscard]] Device* Add(const ABI::PciDeviceInformation& information, Objects::ObjectId parent, Memory::PhysicalAddress configuration, Memory::PhysicalSpan ecam) noexcept {
             if (m_Count == MaximumDevices || !m_Devices[m_Count].Initialize(information, parent, configuration, ecam)) return nullptr;
             return &m_Devices[m_Count++];
         }
 
-        [[nodiscard]] Memory::Uint32 Count() const noexcept { return m_Count; }
-        [[nodiscard]] Device& At(Memory::Uint32 index) noexcept { return m_Devices[index]; }
-        [[nodiscard]] const Device& At(Memory::Uint32 index) const noexcept { return m_Devices[index]; }
+        [[nodiscard]] Uint32 Count() const noexcept { return m_Count; }
+        [[nodiscard]] Device& At(Uint32 index) noexcept { return m_Devices[index]; }
+        [[nodiscard]] const Device& At(Uint32 index) const noexcept { return m_Devices[index]; }
 
         [[nodiscard]] const Device* Find(Objects::ObjectId id) const noexcept {
-            for (Memory::Uint32 i = 0; i < m_Count; i++)
+            for (Uint32 i = 0; i < m_Count; i++)
                 if (m_Devices[i].Id() == id) return &m_Devices[i];
             return nullptr;
         }
@@ -105,6 +106,6 @@ namespace Zos::Kernel::Devices {
 
     private:
         Device m_Devices[MaximumDevices]{};
-        Memory::Uint32 m_Count{};
+        Uint32 m_Count{};
     };
 }

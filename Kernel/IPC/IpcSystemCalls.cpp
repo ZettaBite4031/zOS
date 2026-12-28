@@ -10,8 +10,8 @@
 #include <Kernel/SystemCalls/Dispatch.hpp>
 
 namespace Zos::Kernel::IPC::SystemCalls {
-    Memory::Uint64 SendMessage(::Zos::Kernel::SystemCalls::Context& context, Memory::Uint64 raw_handle, Memory::Uint64 type,
-        Memory::Uint64 data0, Memory::Uint64 data1, Memory::Uint64 data2, Memory::Uint64 data3) noexcept {
+    Uint64 SendMessage(::Zos::Kernel::SystemCalls::Context& context, Uint64 raw_handle, Uint64 type,
+        Uint64 data0, Uint64 data1, Uint64 data2, Uint64 data3) noexcept {
         Objects::ObjectReference<Port> port{};
 
         const Objects::HandleError handle_error = context.CurrentProcess.Handles().Acquire(Objects::Handle::FromValue(raw_handle), PortSend, port);
@@ -21,7 +21,7 @@ namespace Zos::Kernel::IPC::SystemCalls {
         return error == PortError::Success ? 0 : ABI::InvalidSystemCallResult;
     }
 
-    Memory::Uint64 ReceiveMessage(::Zos::Kernel::SystemCalls::Context& context, Memory::Uint64 raw_handle, Memory::Uint64 raw_output) noexcept {
+    Uint64 ReceiveMessage(::Zos::Kernel::SystemCalls::Context& context, Uint64 raw_handle, Uint64 raw_output) noexcept {
         const Memory::VirtualAddress output_address{ raw_output };
         if (Memory::ValidateUserWrite(context.CurrentProcess, output_address, sizeof(ABI::IpcMessage)) != Memory::UserCopyError::Success)
             return ABI::InvalidSystemCallResult;

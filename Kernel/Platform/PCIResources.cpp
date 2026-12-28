@@ -32,8 +32,8 @@ namespace Zos::Kernel::Platform::PCI {
     bool ResourceConfiguration::SetMemoryDecode(bool enabled) noexcept {
         if (!m_Mapping.IsMapped()) return false;
         // Use a 16-bit command write: the neighboring status register is W1C.
-        auto* command = reinterpret_cast<volatile Memory::Uint16*>(m_Mapping.Base().Value() + 4);
-        const auto value = static_cast<Memory::Uint16>((*command & ~7u) | (enabled ? 2u : 0u));
+        auto* command = reinterpret_cast<volatile Uint16*>(m_Mapping.Base().Value() + 4);
+        const auto value = static_cast<Uint16>((*command & ~7u) | (enabled ? 2u : 0u));
         *command = value;
         return (*command & 7u) == (enabled ? 2u : 0u);
     }
@@ -62,9 +62,9 @@ namespace Zos::Kernel::Platform::PCI {
 
     bool ResourceConfiguration::SetBusMaster(bool enabled) noexcept {
         if (!m_Mapping.IsMapped()) return false;
-        auto* command = reinterpret_cast<volatile Memory::Uint16*>(m_Mapping.Base().Value() + 4);
+        auto* command = reinterpret_cast<volatile Uint16*>(m_Mapping.Base().Value() + 4);
         if ((*command & 3u) != 2u) return false;
-        *command = static_cast<Memory::Uint16>((*command & ~4u) | (enabled ? 4u : 0u));
+        *command = static_cast<Uint16>((*command & ~4u) | (enabled ? 4u : 0u));
         return (*command & 7u) == (enabled ? 6u : 2u);
     }
 

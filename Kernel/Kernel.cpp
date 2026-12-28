@@ -13,12 +13,6 @@ namespace {
     constinit Zos::Kernel::KernelRuntime g_KernelRuntime{};
 }
 
-namespace Zos::Kernel {
-    KernelRuntime& GetKernelRuntime() noexcept {
-        return g_KernelRuntime;
-    }
-}
-
 extern "C" [[noreturn]] __attribute__((section(".text.KernelEntry"))) void KernelEntry(const Zos::Boot::BootEnvironment* environment) noexcept {
     using namespace Zos;
 
@@ -34,6 +28,5 @@ extern "C" [[noreturn]] __attribute__((section(".text.KernelEntry"))) void Kerne
     if (environment == nullptr)
         Kernel::Diagnostics::Fatal("Startup", "boot environment pointer is null");
 
-    Kernel::KernelRuntime& runtime = Kernel::GetKernelRuntime();
-    Kernel::Initialization::Bootstrap(*environment, runtime);
+    Kernel::Initialization::Bootstrap(*environment, g_KernelRuntime);
 }

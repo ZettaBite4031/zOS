@@ -4,7 +4,7 @@
 #include <Kernel/Memory/Layout.hpp>
 
 namespace Zos::Kernel::Architecture::AMD64 {
-    enum class PageMapInitializationError : Memory::Uint32 {
+    enum class PageMapInitializationError : Uint32 {
         Success,
         AlreadyInitialized,
         InvalidDependency,
@@ -14,7 +14,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         PhysicalAddressUnsupported,
     };
 
-    enum class PageMapActivationError : Memory::Uint32 {
+    enum class PageMapActivationError : Uint32 {
         Success,
         NotInitialized,
         AlreadyActive,
@@ -26,7 +26,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         RootTableMismatch,
     };
 
-    enum class PageMapMetadataPromotionError : Memory::Uint32 {
+    enum class PageMapMetadataPromotionError : Uint32 {
         Success,
         NotInitialized,
         AlreadyPromoted,
@@ -37,7 +37,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         RollbackFailed,
     };
 
-    enum class PageMapKernelMappingInstallError : Memory::Uint32 {
+    enum class PageMapKernelMappingInstallError : Uint32 {
         Success,
         NotInitialized,
         InvalidSource,
@@ -47,7 +47,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         ValidationFailed,
     };
 
-    enum class PageMapSwitchError : Memory::Uint32 {
+    enum class PageMapSwitchError : Uint32 {
         Success,
         NotInitialized,
         InvalidState,
@@ -55,7 +55,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         RootTableMismatch,
     };
 
-    enum class MappingError : Memory::Uint32 {
+    enum class MappingError : Uint32 {
         Success,
         NotInitialized,
         InvalidVirtualAddress,
@@ -77,8 +77,8 @@ namespace Zos::Kernel::Architecture::AMD64 {
     };
 
     struct PageMapStatistics final {
-        Memory::Uint64 TablePages{};
-        Memory::Uint64 MappedPages{};
+        Uint64 TablePages{};
+        Uint64 MappedPages{};
     };
 
     class PageMap final {
@@ -96,7 +96,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         [[nodiscard]] PageMapMetadataPromotionError PromoteMetadata() noexcept;
 
         [[nodiscard]] MappingError MapPage(Memory::VirtualAddress virt_addr, Memory::PhysicalAddress phys_addr, Memory::MappingOptions options) noexcept;
-        [[nodiscard]] MappingError MapRange(Memory::VirtualAddress virt_addr, Memory::PhysicalAddress phys_addr, Memory::Uint64 page_count, Memory::MappingOptions options) noexcept;
+        [[nodiscard]] MappingError MapRange(Memory::VirtualAddress virt_addr, Memory::PhysicalAddress phys_addr, Uint64 page_count, Memory::MappingOptions options) noexcept;
         [[nodiscard]] MappingError SetDirectMapWritable(Memory::PhysicalAddress phys_addr, bool writable) noexcept;
         [[nodiscard]] MappingError UnmapPage(Memory::VirtualAddress virt_addr) noexcept;
 
@@ -109,9 +109,9 @@ namespace Zos::Kernel::Architecture::AMD64 {
         [[nodiscard]] bool IsMetadataPromoted() const noexcept { return m_MetadataPromoted; }
         [[nodiscard]] Memory::PhysicalAddress RootTable() const noexcept { return m_RootTable; }
         [[nodiscard]] const PageMapStatistics& Statistics() const noexcept { return m_Statistics; }
-        [[nodiscard]] Memory::Uint64 TablePageCount() const noexcept { return m_Statistics.TablePages; }
+        [[nodiscard]] Uint64 TablePageCount() const noexcept { return m_Statistics.TablePages; }
 
-        [[nodiscard]] Memory::PhysicalAddress TablePage(Memory::Uint64 index) const noexcept;
+        [[nodiscard]] Memory::PhysicalAddress TablePage(Uint64 index) const noexcept;
         [[nodiscard]] static Memory::PhysicalAddress CurrentRootTable() noexcept;
         [[nodiscard]] static bool IsCanonical(Memory::VirtualAddress address) noexcept;
 
@@ -123,19 +123,19 @@ namespace Zos::Kernel::Architecture::AMD64 {
         [[nodiscard]] static const char* Describe(MappingError error) noexcept;
 
     private:
-        using Entry = Memory::Uint64;
+        using Entry = Uint64;
 
-        [[nodiscard]] static Memory::VirtualAddress ComposeVirtualAddress(Memory::Uint64 pml4, Memory::Uint64 pdpt, Memory::Uint64 pd, Memory::Uint64 pt) noexcept;
+        [[nodiscard]] static Memory::VirtualAddress ComposeVirtualAddress(Uint64 pml4, Uint64 pdpt, Uint64 pd, Uint64 pt) noexcept;
 
         [[nodiscard]] bool OwnsOrSharesTable(Memory::PhysicalAddress address) const noexcept;
 
-        inline static constexpr Memory::Uint64 EntriesPerTable{ 512 };
-        inline static constexpr Memory::Uint64 AddressMask{ 0x000FFFFFFFFFF000ULL };
-        inline static constexpr Memory::Uint64 MinimumMappableVirtualAddress{ 64 * 1024 };
+        inline static constexpr Uint64 EntriesPerTable{ 512 };
+        inline static constexpr Uint64 AddressMask{ 0x000FFFFFFFFFF000ULL };
+        inline static constexpr Uint64 MinimumMappableVirtualAddress{ 64 * 1024 };
 
         static_assert(sizeof(Entry) * EntriesPerTable == Memory::PageSize);
 
-        enum EntryFlag : Memory::Uint64 {
+        enum EntryFlag : Uint64 {
             Present = 1ULL << 0,
             Writable = 1ULL << 1,
             User = 1ULL << 2,
@@ -159,7 +159,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
         struct MetadataPage final {
             Memory::PhysicalAllocation Ownership{};
             MetadataPage* Next{};
-            Memory::Uint64 UsedRecords{};
+            Uint64 UsedRecords{};
         };
 
         struct MetadataPool final {
@@ -167,8 +167,8 @@ namespace Zos::Kernel::Architecture::AMD64 {
             MetadataPage* Tail{};
         };
 
-        inline static constexpr Memory::Uint64 MetadataRecordsOffset{ (sizeof(MetadataPage) + alignof(TableRecord) - 1) & ~(static_cast<Memory::Uint64>(alignof(TableRecord)) - 1) };
-        inline static constexpr Memory::Uint64 MetadataRecordsPerPage{ (Memory::PageSize - MetadataRecordsOffset) / sizeof(TableRecord) };
+        inline static constexpr Uint64 MetadataRecordsOffset{ (sizeof(MetadataPage) + alignof(TableRecord) - 1) & ~(static_cast<Uint64>(alignof(TableRecord)) - 1) };
+        inline static constexpr Uint64 MetadataRecordsPerPage{ (Memory::PageSize - MetadataRecordsOffset) / sizeof(TableRecord) };
 
         static_assert(MetadataRecordsOffset < Memory::PageSize);
         static_assert(MetadataRecordsPerPage != 0);
@@ -181,21 +181,21 @@ namespace Zos::Kernel::Architecture::AMD64 {
             bool Modified{};
         };
 
-        [[nodiscard]] static Memory::Uint64 Pml4Index(Memory::VirtualAddress address) noexcept;
-        [[nodiscard]] static Memory::Uint64 PdptIndex(Memory::VirtualAddress address) noexcept;
-        [[nodiscard]] static Memory::Uint64 PdIndex(Memory::VirtualAddress address) noexcept;
-        [[nodiscard]] static Memory::Uint64 PtIndex(Memory::VirtualAddress address) noexcept;
-        [[nodiscard]] static Memory::Uint64 PageOffset(Memory::VirtualAddress address) noexcept;
+        [[nodiscard]] static Uint64 Pml4Index(Memory::VirtualAddress address) noexcept;
+        [[nodiscard]] static Uint64 PdptIndex(Memory::VirtualAddress address) noexcept;
+        [[nodiscard]] static Uint64 PdIndex(Memory::VirtualAddress address) noexcept;
+        [[nodiscard]] static Uint64 PtIndex(Memory::VirtualAddress address) noexcept;
+        [[nodiscard]] static Uint64 PageOffset(Memory::VirtualAddress address) noexcept;
         [[nodiscard]] static bool ValidOptions(Memory::MappingOptions options) noexcept;
-        [[nodiscard]] static Memory::Uint64 LeafFlags(Memory::MappingOptions options) noexcept;
+        [[nodiscard]] static Uint64 LeafFlags(Memory::MappingOptions options) noexcept;
         [[nodiscard]] static Memory::MappingOptions DecodeOptions(Entry entry) noexcept;
         [[nodiscard]] static Memory::PhysicalAddress EntryAddress(Entry entry) noexcept;
         [[nodiscard]] static bool TableIsEmpty(const Entry* table) noexcept;
         static void InvalidatePage(Memory::VirtualAddress address) noexcept;
 
         [[nodiscard]] static bool MoveOwnership(Memory::PhysicalAllocation& destination, Memory::PhysicalAllocation& source) noexcept;
-        [[nodiscard]] static TableRecord* MetadataRecordAt(MetadataPage& page, Memory::Uint64 index) noexcept;
-        [[nodiscard]] static const TableRecord* MetadataRecordAt(const MetadataPage& page, Memory::Uint64 index) noexcept;
+        [[nodiscard]] static TableRecord* MetadataRecordAt(MetadataPage& page, Uint64 index) noexcept;
+        [[nodiscard]] static const TableRecord* MetadataRecordAt(const MetadataPage& page, Uint64 index) noexcept;
         [[nodiscard]] bool AllocateMetadataPage(MetadataPool& pool) noexcept;
         [[nodiscard]] TableRecord* AllocatePermanentTableRecord(MetadataPool& pool) noexcept;
         [[nodiscard]] bool DestroyMetadataPool(MetadataPool& pool) noexcept;
@@ -208,9 +208,9 @@ namespace Zos::Kernel::Architecture::AMD64 {
         [[nodiscard]] TableRecord* FindTableRecord(Memory::PhysicalAddress address) noexcept;
         [[nodiscard]] const TableRecord* FindTableRecord(Memory::PhysicalAddress address) const noexcept;
         [[nodiscard]] bool ReleaseTable(Memory::PhysicalAddress address) noexcept;
-        [[nodiscard]] MappingError ResolveNextTable(Entry* table, Memory::Uint64 index, bool user_mapping, TableResolution& output) noexcept;
-        [[nodiscard]] const Entry* ResolveExistingNextTable(const Entry* table, Memory::Uint64 index, MappingError& error) const noexcept;
-        [[nodiscard]] Entry* ResolveExistingNextTable(Entry* table, Memory::Uint64 index, MappingError& error) noexcept;
+        [[nodiscard]] MappingError ResolveNextTable(Entry* table, Uint64 index, bool user_mapping, TableResolution& output) noexcept;
+        [[nodiscard]] const Entry* ResolveExistingNextTable(const Entry* table, Uint64 index, MappingError& error) const noexcept;
+        [[nodiscard]] Entry* ResolveExistingNextTable(Entry* table, Uint64 index, MappingError& error) noexcept;
         [[nodiscard]] bool RollbackResolution(TableResolution& resolution) noexcept;
         void RecycleTableRecord(TableRecord& record) noexcept;
 

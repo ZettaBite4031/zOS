@@ -6,20 +6,19 @@ namespace Zos::Kernel::Platform::ACPI {
     inline constexpr TableSignature DmarSignature{ 'D', 'M', 'A', 'R' };
 
     struct DmarInformation final {
-        Memory::Uint64 RegisterBase{};
-        Memory::Uint32 HostAddressWidth{};
+        Uint64 RegisterBase{};
+        Uint32 HostAddressWidth{};
         bool IncludeAll{};
         bool RootRequesters[256]{};
 
-        [[nodiscard]] constexpr bool CoversRoot(Memory::Uint16 requester) const noexcept {
+        [[nodiscard]] constexpr bool CoversRoot(Uint16 requester) const noexcept {
             return requester < 256 && (IncludeAll || RootRequesters[requester]);
         }
     };
 
     // Initial target: one segment-zero DRHD. Reserved-memory
     // requirements and additional remapping units must not be silently ignored.
-    [[nodiscard]] constexpr bool ParseDmar(const Memory::Uint8* bytes, Memory::Uint64 length, DmarInformation& information) noexcept {
-        using namespace Memory;
+    [[nodiscard]] constexpr bool ParseDmar(const Uint8* bytes, Uint64 length, DmarInformation& information) noexcept {
         if (bytes == nullptr || length < 48 || length > 65536 ||
             bytes[0] != 'D' || bytes[1] != 'M' || bytes[2] != 'A' || bytes[3] != 'R') return false;
         const auto read = [bytes](Uint64 offset, Uint32 count) constexpr noexcept {

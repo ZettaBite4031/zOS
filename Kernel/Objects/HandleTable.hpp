@@ -8,7 +8,7 @@
 namespace Zos::Kernel::Security { class CapabilityAccess; }
 
 namespace Zos::Kernel::Objects {
-    enum class HandleError : Memory::Uint32 {
+    enum class HandleError : Uint32 {
         Success,
         AlreadyInitialized,
         NotInitialized,
@@ -24,7 +24,7 @@ namespace Zos::Kernel::Objects {
 
     class HandleTable final {
     public:
-        inline static constexpr Memory::Uint32 Capacity{ 64 };
+        inline static constexpr Uint32 Capacity{ 64 };
 
         constexpr HandleTable() noexcept = default;
 
@@ -67,7 +67,7 @@ namespace Zos::Kernel::Objects {
         [[nodiscard]] HandleError AcquireAny(Handle handle, AccessMask required_rights, ObjectReference<Object>& output) noexcept;
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
-        [[nodiscard]] Memory::Uint32 ActiveCount() const noexcept { return m_ActiveCount; }
+        [[nodiscard]] Uint32 ActiveCount() const noexcept { return m_ActiveCount; }
 
         [[nodiscard]] bool Validate() const noexcept;
 
@@ -82,7 +82,7 @@ namespace Zos::Kernel::Objects {
         struct Entry final {
             Object* ObjectPointer{};
             AccessMask Rights{};
-            Memory::Uint32 Generation{ 1 };
+            Uint32 Generation{ 1 };
             bool Occupied{};
         };
 
@@ -92,7 +92,7 @@ namespace Zos::Kernel::Objects {
         static void AdvanceGeneration(Entry& entry) noexcept;
 
         Entry m_Entries[Capacity]{};
-        Memory::Uint32 m_ActiveCount{};
+        Uint32 m_ActiveCount{};
         bool m_Initialized{};
     };
 }

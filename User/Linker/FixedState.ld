@@ -20,7 +20,7 @@ SECTIONS
 
     ASSERT(
         . <= 0x0000000040010000,
-        "SecurityProbe text overlaps reserved state page"
+        "Native executable text overlaps reserved state page"
     )
 
     . = 0x0000000040010000;

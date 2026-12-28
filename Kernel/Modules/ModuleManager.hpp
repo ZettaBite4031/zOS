@@ -11,18 +11,18 @@ namespace Zos::Kernel::Processes {
 }
 
 namespace Zos::Kernel::Modules {
-    inline constexpr Memory::Uint64 MaximumProcessModules{ 16 };
-    inline constexpr Memory::Uint64 MaximumModuleDependencies{ 8 };
-    inline constexpr Memory::Uint64 MaximumModuleDepth{ 8 };
-    inline constexpr Memory::Uint64 MaximumModuleSegments{ 8 };
-    inline constexpr Memory::Uint64 MaximumModuleExports{ 64 };
-    inline constexpr Memory::Uint64 MaximumModuleRelocations{ 1024 };
-    inline constexpr Memory::Uint64 MaximumModuleFileBytes{ 8 * 1024 * 1024 };
-    inline constexpr Memory::Uint64 MaximumModulePages{ 2048 };
-    inline constexpr Memory::Uint64 MaximumProcessModulePages{ 4096 };
-    inline constexpr Memory::Uint64 MaximumModuleSymbolNameBytes{ 64 };
+    inline constexpr Uint64 MaximumProcessModules{ 16 };
+    inline constexpr Uint64 MaximumModuleDependencies{ 8 };
+    inline constexpr Uint64 MaximumModuleDepth{ 8 };
+    inline constexpr Uint64 MaximumModuleSegments{ 8 };
+    inline constexpr Uint64 MaximumModuleExports{ 64 };
+    inline constexpr Uint64 MaximumModuleRelocations{ 1024 };
+    inline constexpr Uint64 MaximumModuleFileBytes{ 8 * 1024 * 1024 };
+    inline constexpr Uint64 MaximumModulePages{ 2048 };
+    inline constexpr Uint64 MaximumProcessModulePages{ 4096 };
+    inline constexpr Uint64 MaximumModuleSymbolNameBytes{ 64 };
 
-    enum class ModuleLoadError : Memory::Uint32 {
+    enum class ModuleLoadError : Uint32 {
         Success,
         AlreadyInitialized,
         InvalidDependency,
@@ -50,7 +50,7 @@ namespace Zos::Kernel::Modules {
         RollbackFailed,
     };
 
-    enum class ModuleState : Memory::Uint8 {
+    enum class ModuleState : Uint8 {
         Empty,
         Loading,
         Loaded,
@@ -60,8 +60,8 @@ namespace Zos::Kernel::Modules {
         Memory::VirtualSpan Virtual{};
         Memory::PhysicalAllocation Backing{};
         Memory::MappingOptions Mapping{};
-        Memory::Uint64 FileSize{};
-        Memory::Uint64 MemorySize{};
+        Uint64 FileSize{};
+        Uint64 MemorySize{};
     };
 
     struct ModuleExport final {
@@ -76,10 +76,10 @@ namespace Zos::Kernel::Modules {
         Memory::VirtualReservation Reservation{};
         LoadedModuleSegment Segments[MaximumModuleSegments]{};
         ModuleExport Exports[MaximumModuleExports]{};
-        Memory::Uint16 Dependencies[MaximumModuleDependencies]{};
-        Memory::Uint64 SegmentCount{};
-        Memory::Uint64 ExportCount{};
-        Memory::Uint64 DependencyCount{};
+        Uint16 Dependencies[MaximumModuleDependencies]{};
+        Uint64 SegmentCount{};
+        Uint64 ExportCount{};
+        Uint64 DependencyCount{};
         ModuleState State{ ModuleState::Empty };
     };
 
@@ -93,16 +93,16 @@ namespace Zos::Kernel::Modules {
         [[nodiscard]] ModuleLoadError LinkExecutable(const Executables::ExecutableImageView& executable, const ModuleRepository& repository) noexcept;
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Process != nullptr && m_PhysicalMemory != nullptr && m_Addresses.IsInitialized(); }
-        [[nodiscard]] Memory::Uint64 ModuleCount() const noexcept { return m_ModuleCount; }
-        [[nodiscard]] const LoadedModule& Module(Memory::Uint64 index) const noexcept { return m_Modules[index]; }
+        [[nodiscard]] Uint64 ModuleCount() const noexcept { return m_ModuleCount; }
+        [[nodiscard]] const LoadedModule& Module(Uint64 index) const noexcept { return m_Modules[index]; }
         [[nodiscard]] Memory::VirtualAddress RuntimeBootstrap() const noexcept { return m_RuntimeBootstrap; }
         [[nodiscard]] bool IsLinked() const noexcept { return m_Linked; }
 
         [[nodiscard]] static const char* Describe(ModuleLoadError error) noexcept;
 
     private:
-        [[nodiscard]] ModuleLoadError LoadDependency(const char* name, const ModuleRepository& repository, Memory::Uint64 depth, Memory::Uint16& output_index) noexcept;
-        [[nodiscard]] ModuleLoadError RollbackTo(Memory::Uint64 first_module) noexcept;
+        [[nodiscard]] ModuleLoadError LoadDependency(const char* name, const ModuleRepository& repository, Uint64 depth, Uint16& output_index) noexcept;
+        [[nodiscard]] ModuleLoadError RollbackTo(Uint64 first_module) noexcept;
         [[nodiscard]] ModuleLoadError BuildRuntimeBootstrap() noexcept;
 
         Processes::Process* m_Process{};
@@ -114,10 +114,10 @@ namespace Zos::Kernel::Modules {
         Memory::PhysicalAllocation m_BootstrapBacking{};
         Memory::VirtualReservation m_BootstrapReservation{};
         Memory::VirtualAddress m_RuntimeBootstrap{};
-        Memory::Uint64 m_ModuleCount{};
-        Memory::Uint64 m_ModulePages{};
-        Memory::Uint64 m_InitializerCount{};
-        Memory::Uint64 m_FinalizerCount{};
+        Uint64 m_ModuleCount{};
+        Uint64 m_ModulePages{};
+        Uint64 m_InitializerCount{};
+        Uint64 m_FinalizerCount{};
         bool m_Linked{};
     };
 }

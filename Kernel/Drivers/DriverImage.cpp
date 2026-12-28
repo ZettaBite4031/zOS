@@ -3,13 +3,14 @@
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/ELF.hpp>
-#include <Kernel/Executables/ImageValidation.hpp>
+#include <Kernel/Support/Integer.hpp>
 #include <Kernel/Devices/Interfaces.hpp>
 
 namespace Zos::Kernel::Drivers {
     namespace {
         using namespace Memory;
         using namespace Executables;
+        using namespace Integer;
         using Architecture::AMD64::MappingError;
 
         inline constexpr Uint64 MaximumImageBytes{ 256 * PageSize };
@@ -196,7 +197,7 @@ namespace Zos::Kernel::Drivers {
                     program.Offset % PageSize != 0 || !RangeInside(program.VirtualAddress, program.MemorySize, MaximumImageBytes)) return false;
 
                 Uint64 end{};
-                if (!AlignUp(program.VirtualAddress + program.MemorySize, PageSize, end) || program.VirtualAddress < extent) return false;
+                if (!TryAlignUp(program.VirtualAddress + program.MemorySize, PageSize, end) || program.VirtualAddress < extent) return false;
                 extent = end;
                 if (program.Flags == (ELF::Read | ELF::Execute)) has_text = true;
             }

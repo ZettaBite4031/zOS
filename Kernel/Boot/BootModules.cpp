@@ -1,4 +1,7 @@
 #include <Kernel/Boot/BootModules.hpp>
+#include <Kernel/Boot/BootContext.hpp>
+#include <Kernel/Memory/MemoryState.hpp>
+#include <Kernel/Drivers/DriverRegistry.hpp>
 
 #include <Boot/BootPackage.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>

@@ -1,12 +1,12 @@
 #pragma once
 
-#include <Kernel/Memory/Memory.hpp>
+#include <Kernel/Support/Types.hpp>
 
 namespace Zos::Kernel::Executables::ELF {
-    using Memory::Uint8;
-    using Memory::Uint16;
-    using Memory::Uint32;
-    using Memory::Uint64;
+    using ::Zos::Kernel::Uint8;
+    using ::Zos::Kernel::Uint16;
+    using ::Zos::Kernel::Uint32;
+    using ::Zos::Kernel::Uint64;
 
     inline constexpr Uint8 Magic0{ 0x7F };
     inline constexpr Uint8 Magic1{ 'E' };

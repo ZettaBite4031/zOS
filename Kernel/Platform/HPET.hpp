@@ -9,18 +9,18 @@ namespace Zos::Kernel::Platform::ACPI {
 
     struct __attribute__((packed)) HpetDescriptionTable final {
         DescriptionHeader Header;
-        Memory::Uint32 EventTimerBlockId;
+        Uint32 EventTimerBlockId;
         GenericAddressStructure BaseAddress;
-        Memory::Uint8 HpetNumber;
-        Memory::Uint16 MinimumClockTick;
-        Memory::Uint8 PageProtectionAndOem;
+        Uint8 HpetNumber;
+        Uint16 MinimumClockTick;
+        Uint8 PageProtectionAndOem;
     };
 
     static_assert(sizeof(HpetDescriptionTable) == 56);
 }
 
 namespace Zos::Kernel::Platform {
-    enum class HpetInitializationError : Memory::Uint32 {
+    enum class HpetInitializationError : Uint32 {
         Success,
         AlreadyInitialized,
         InvalidDependency,
@@ -54,20 +54,20 @@ namespace Zos::Kernel::Platform {
         [[nodiscard]] Memory::PhysicalAddress PhysicalBase() const noexcept { return m_PhysicalBase; }
         [[nodiscard]] Memory::VirtualAddress RegisterBase() const noexcept { return m_RegisterBase; }
 
-        [[nodiscard]] Memory::Uint32 ClockPeriodFemtoseconds() const noexcept { return m_ClockPeriodFemtoseconds; }
-        [[nodiscard]] Memory::Uint64 FrequencyHz() const noexcept;
-        [[nodiscard]] Memory::Uint32 TimerCount() const noexcept { return m_TimerCount; }
+        [[nodiscard]] Uint32 ClockPeriodFemtoseconds() const noexcept { return m_ClockPeriodFemtoseconds; }
+        [[nodiscard]] Uint64 FrequencyHz() const noexcept;
+        [[nodiscard]] Uint32 TimerCount() const noexcept { return m_TimerCount; }
         [[nodiscard]] bool Has64BitCounter() const noexcept { return m_Counter64Bit; }
 
-        [[nodiscard]] Memory::Uint64 ReadCounter() const noexcept;
-        [[nodiscard]] Memory::Uint64 ElapsedTicks(Memory::Uint64 start, Memory::Uint64 end) const noexcept;
-        [[nodiscard]] Memory::Uint64 TicksToNanoseconds(Memory::Uint64 ticks) const noexcept;
+        [[nodiscard]] Uint64 ReadCounter() const noexcept;
+        [[nodiscard]] Uint64 ElapsedTicks(Uint64 start, Uint64 end) const noexcept;
+        [[nodiscard]] Uint64 TicksToNanoseconds(Uint64 ticks) const noexcept;
 
         [[nodiscard]] static const char* Describe(HpetInitializationError error) noexcept;
 
     private:
-        [[nodiscard]] Memory::Uint64 ReadRegister(Memory::Uint64 offset) const noexcept;
-        void WriteRegister(Memory::Uint64 offset, Memory::Uint64 value) noexcept;
+        [[nodiscard]] Uint64 ReadRegister(Uint64 offset) const noexcept;
+        void WriteRegister(Uint64 offset, Uint64 value) noexcept;
 
         void Print() const noexcept;
 
@@ -75,8 +75,8 @@ namespace Zos::Kernel::Platform {
         Memory::PhysicalAddress m_PhysicalBase{};
         Memory::VirtualAddress m_RegisterBase{};
 
-        Memory::Uint32 m_ClockPeriodFemtoseconds{};
-        Memory::Uint32 m_TimerCount{};
+        Uint32 m_ClockPeriodFemtoseconds{};
+        Uint32 m_TimerCount{};
 
         bool m_Counter64Bit{};
         bool m_Initialized{};

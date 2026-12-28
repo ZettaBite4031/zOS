@@ -32,19 +32,19 @@ namespace Zos::Kernel::Synchronization {
 
         [[nodiscard]] SynchronizationError Wait(Scheduling::Scheduler& scheduler) noexcept;
 
-        [[nodiscard]] SynchronizationError Arm(const Time::MonotonicClock& clock, Memory::Uint64 duration_nanoseconds) noexcept;
+        [[nodiscard]] SynchronizationError Arm(const Time::MonotonicClock& clock, Uint64 duration_nanoseconds) noexcept;
 
         [[nodiscard]] SynchronizationError Cancel() noexcept;
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] bool IsArmed() const noexcept { return m_Armed; }
         [[nodiscard]] bool IsSignaled() const noexcept { return m_Signaled; }
-        [[nodiscard]] Memory::Uint64 DeadlineNanoseconds() const noexcept { return m_DeadlineNanoseconds; }
-        [[nodiscard]] Memory::Uint64 WaiterCount() const noexcept { return m_Waiters.Count(); }
+        [[nodiscard]] Uint64 DeadlineNanoseconds() const noexcept { return m_DeadlineNanoseconds; }
+        [[nodiscard]] Uint64 WaiterCount() const noexcept { return m_Waiters.Count(); }
 
         [[nodiscard]] bool Validate() const noexcept;
 
-        static void Poll(Memory::Uint64 now_nanoseconds, Scheduling::Scheduler& scheduler) noexcept;
+        static void Poll(Uint64 now_nanoseconds, Scheduling::Scheduler& scheduler) noexcept;
 
     private:
         [[nodiscard]] bool RemoveFromArmedList() noexcept;
@@ -52,7 +52,7 @@ namespace Zos::Kernel::Synchronization {
 
         WaitQueue m_Waiters{};
 
-        Memory::Uint64 m_DeadlineNanoseconds{};
+        Uint64 m_DeadlineNanoseconds{};
         Timer* m_ArmedNext{};
 
         bool m_Armed{};

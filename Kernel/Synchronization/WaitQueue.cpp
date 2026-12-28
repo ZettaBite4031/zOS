@@ -122,7 +122,7 @@ namespace Zos::Kernel::Synchronization {
         return WakeOneLocked(scheduler, woken);
     }
 
-    SynchronizationError WaitQueue::WakeAll(Scheduling::Scheduler& scheduler, Memory::Uint64& woken_count) noexcept {
+    SynchronizationError WaitQueue::WakeAll(Scheduling::Scheduler& scheduler, Uint64& woken_count) noexcept {
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
         woken_count = 0;
@@ -141,7 +141,7 @@ namespace Zos::Kernel::Synchronization {
         if ((m_Head == nullptr) != (m_Tail == nullptr)) return false;
         if ((m_Head == nullptr) != (m_Count == 0)) return false;
 
-        Memory::Uint64 count{};
+        Uint64 count{};
         const Scheduling::Thread* current = m_Head;
         while (current != nullptr) {
             ++count;

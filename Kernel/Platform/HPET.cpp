@@ -4,14 +4,11 @@
 
 namespace Zos::Kernel::Platform {
     namespace {
-        using Memory::MaximumValue;
         using Memory::PageSize;
         using Memory::PhysicalAddress;
-        using Memory::Uint32;
-        using Memory::Uint64;
         using Memory::VirtualAddress;
 
-        inline constexpr Memory::Uint8 SystemMemoryAddressSpace{ 0 };
+        inline constexpr Uint8 SystemMemoryAddressSpace{ 0 };
 
         inline constexpr Uint64 RegisterBlockSize{ 0x400 };
 

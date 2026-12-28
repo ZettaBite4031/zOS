@@ -6,7 +6,7 @@
 
 namespace Zos::Kernel::Processes {
     UserProcessLaunchError UserProcessInstance::Prepare(ProcessId process_id, Scheduling::ThreadId thread_id, const Executables::ExecutableImageView& executable, const Executables::UserExecutableLoadOptions& load_options,
-        Memory::Uint64 kernel_stack_pages, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map,
+        Uint64 kernel_stack_pages, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map,
         ABI::SecurityValue service_id, const Process* authority, const Modules::ModuleRepository* modules) noexcept {
         if (m_State != UserProcessLaunchState::Empty || m_Process.IsInitialized() || m_Thread.IsInitialized() || m_Image.IsLoaded())
             return UserProcessLaunchError::AlreadyLaunched;
@@ -78,7 +78,7 @@ namespace Zos::Kernel::Processes {
         return UserProcessLaunchError::Success;
     }
 
-    UserProcessLaunchError UserProcessInstance::Launch(ProcessId process_id, Scheduling::ThreadId thread_id, const Executables::ExecutableImageView& executable, const Executables::UserExecutableLoadOptions& load_options, Memory::Uint64 kernel_stack_pages,
+    UserProcessLaunchError UserProcessInstance::Launch(ProcessId process_id, Scheduling::ThreadId thread_id, const Executables::ExecutableImageView& executable, const Executables::UserExecutableLoadOptions& load_options, Uint64 kernel_stack_pages,
         Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map, Scheduling::Scheduler& scheduler) noexcept {
         const UserProcessLaunchError prepare_error = Prepare(process_id, thread_id, executable, load_options, kernel_stack_pages, physical_memory, heap, kernel_addresses, kernel_page_map);
         if (prepare_error != UserProcessLaunchError::Success) return prepare_error;

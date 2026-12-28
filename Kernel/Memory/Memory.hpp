@@ -1,15 +1,10 @@
 #pragma once
 
-namespace Zos::Kernel::Memory {
-    using Uint8 = unsigned char;
-    using Uint16 = unsigned short;
-    using Uint32 = unsigned int;
-    using Uint64 = unsigned long long;
+#include <Kernel/Support/Types.hpp>
 
+namespace Zos::Kernel::Memory {
     inline constexpr Uint64 PageSize{ 4096 };
     inline constexpr Uint64 Dma32AddressLimit{ 0xFFFFFFFFULL };
-
-    inline constexpr Uint64 MaximumValue{ ~Uint64{ 0 } };
 
     class PhysicalAddress final {
     public:

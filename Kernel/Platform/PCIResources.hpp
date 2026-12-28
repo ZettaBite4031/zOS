@@ -5,8 +5,8 @@
 #include <Kernel/Memory/MemoryState.hpp>
 
 namespace Zos::Kernel::Platform::PCI {
-    using Memory::Uint32;
-    using Memory::Uint64;
+    using ::Zos::Kernel::Uint32;
+    using ::Zos::Kernel::Uint64;
 
     // Decode an original BAR and its size-probe response. A 64-bit BAR consumes two slots.
     [[nodiscard]] constexpr bool DecodeResource(Uint32 low, Uint32 high, Uint32 mask_low, Uint32 mask_high, ABI::ResourceInformation& resource) noexcept {

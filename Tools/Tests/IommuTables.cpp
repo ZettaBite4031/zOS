@@ -5,6 +5,7 @@
 #include <cstdio>
 
 namespace {
+    using namespace Zos::Kernel;
     using namespace Zos::Kernel::Memory;
 
     void Write(Uint8* bytes, Uint64 offset, Uint64 value, Uint32 size) {

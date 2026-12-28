@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Kernel/Kernel.hpp>
+namespace Zos::Kernel { struct KernelRuntime; }
 
 namespace Zos::Kernel::Scheduling {
     /*

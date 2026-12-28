@@ -7,7 +7,7 @@
 #include <Kernel/SystemCalls/Dispatch.hpp>
 
 namespace Zos::Kernel::Security::SystemCalls {
-    Memory::Uint64 QueryProcessSecurity(::Zos::Kernel::SystemCalls::Context& context, Memory::Uint64 output, Memory::Uint64 size) noexcept {
+    Uint64 QueryProcessSecurity(::Zos::Kernel::SystemCalls::Context& context, Uint64 output, Uint64 size) noexcept {
         if (size != sizeof(ABI::SecuritySnapshot) || !context.CurrentProcess.SecurityToken().IsUserToken())
             return ABI::InvalidSystemCallResult;
 

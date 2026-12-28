@@ -4,7 +4,6 @@
 namespace Zos::Kernel::Tests::Integration {
     namespace {
         using namespace Devices;
-        using namespace Memory;
 
         void Require(bool condition, const char* reason) noexcept {
             if (!condition) Diagnostics::Fatal("Interfaces", reason);

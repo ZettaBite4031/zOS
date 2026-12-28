@@ -32,6 +32,4 @@ namespace Zos::Kernel {
         Userspace::State Userspace{};
         Services::State Services{};
     };
-
-    [[nodiscard]] KernelRuntime& GetKernelRuntime() noexcept;
 }

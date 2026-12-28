@@ -1,4 +1,6 @@
 #include <Kernel/Architecture/AMD64/ArchitectureInitialization.hpp>
+#include <Kernel/Architecture/AMD64/ArchitectureState.hpp>
+#include <Kernel/Memory/MemoryState.hpp>
 #include <Kernel/Architecture/AMD64/ContextSwitching.hpp>
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>
