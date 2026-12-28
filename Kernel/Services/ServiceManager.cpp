@@ -1,5 +1,6 @@
 #include <Kernel/Services/ServiceManager.hpp>
 
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
 #include <Kernel/Security/CapabilityAccess.hpp>
 #include <Kernel/Memory/UserCopy.hpp>
 
@@ -232,9 +233,10 @@ namespace Zos::Kernel::Services {
 
     ServiceManagerError ServiceManager::Poll() noexcept {
         if (!m_Initialized) return ServiceManagerError::NotInitialized;
-        // Each service has its own bounded control queue. A flooding service
-        // cannot consume a peer's READY capacity. Work per poll is <= 8 * 16.
+        // Each service has its own bounded control queue. Drain its messages
+        // and observe termination together, without BSP preemption between them.
         for (Memory::Uint64 slot = 0; slot < Capacity; ++slot) {
+            Architecture::AMD64::ScopedInterruptDisable guard{};
             ServiceRecord& source = m_Records[slot];
             if (source.m_State == ServiceState::Empty) continue;
             for (Memory::Uint64 work = 0; work < IPC::Port::Capacity; ++work) {
@@ -248,13 +250,10 @@ namespace Zos::Kernel::Services {
                 const auto error = ProcessSupervisorMessage(message);
                 if (error != ServiceManagerError::Success && error != ServiceManagerError::InvalidSupervisorMessage) return error;
             }
-        }
 
-        for (Memory::Uint64 i = 0; i < Capacity; i++) {
-            ServiceRecord& record = m_Records[i];
-            if (record.m_State != ServiceState::Starting && record.m_State != ServiceState::Running) continue;
-            if (record.m_Instance.ProcessObject().State() == Processes::ProcessState::Terminated)
-                RecordProcessFailure(record);
+            if ((source.m_State == ServiceState::Starting || source.m_State == ServiceState::Running) &&
+                source.m_Instance.ProcessObject().State() == Processes::ProcessState::Terminated)
+                RecordProcessFailure(source);
         }
 
         return ServiceManagerError::Success;
