@@ -1,11 +1,11 @@
-#include <Kernel/Modules/DriverSelection.hpp>
+#include <Kernel/Drivers/DriverSelection.hpp>
 
 #include <cassert>
 #include <cstdio>
 
 int main() {
     using namespace Zos::ABI;
-    using namespace Zos::Kernel::Modules;
+    using namespace Zos::Kernel::Drivers;
 
     DriverDescriptor dependency{ .Name = "Hello.sys" };
     DriverDescriptor exact{ .Name = "Edu.sys", .Dependency = "Hello.sys", .Match = DriverMatch::PciId,

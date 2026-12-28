@@ -53,6 +53,8 @@ Firmware/OVMF_VARS.fd
 Debug/Qemu.log
 ```
 
+Source directories are independent of output paths. Built-in services live in `User/Services/`, user regression programs and module fixtures in `User/Tests/`, and boot-selected driver fixtures in `Drivers/Tests/`. Image names, output locations, and profile selection remain unchanged.
+
 Firmware stores are prepared on run/debug/smoke. `Debug/Qemu.log` is produced by the debugger workflow; verification creates a unique run directory under `Output/Verification/` for the complete headless transcript and other logs. `.zos/`, output files, SCons signatures, Python caches, and editor-local files are not repository source.
 
 ## Acceptance workflow

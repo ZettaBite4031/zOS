@@ -74,7 +74,7 @@ namespace Zos::Boot {
             for (Uint32 i = 0; i < 8; i++) block[63 - i] = static_cast<Uint8>(bit_length >> (i * 8));
             Detail::Compress(state, block);
 
-            for (Uint32 i = 0; i < DigestSize; i++) 
+            for (Uint32 i = 0; i < DigestSize; i++)
                 digest[i] = static_cast<Uint8>(state[i / 4] >> (24 - (i % 4) * 8));
         }
 

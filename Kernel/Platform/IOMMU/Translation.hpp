@@ -5,7 +5,7 @@
 
 namespace Zos::Kernel::Platform::IOMMU {
     using namespace Memory;
-    
+
     inline constexpr Uint32 MaximumDomains{ 2 };
     inline constexpr Uint32 WindowPages{ 16 };
     inline constexpr Uint64 WindowBase{ 0x200000 };

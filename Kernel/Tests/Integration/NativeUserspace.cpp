@@ -7,9 +7,9 @@
 #include <Kernel/Executables/EmbeddedUserImages.hpp>
 #include <Kernel/Executables/UserExecutableLoader.hpp>
 #include <Kernel/Memory/Layout.hpp>
-#include <Kernel/Processes/SelfTest.hpp>
+#include <Kernel/Processes/ProcessSelfTest.hpp>
 
-#include <User/FirstProgram/Contract.hpp>
+#include <User/Tests/FirstProgram/Contract.hpp>
 
 namespace Zos::Kernel::Tests::Integration::NativeUserspace {
     namespace {

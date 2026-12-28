@@ -247,7 +247,7 @@ namespace {
 
             /*
              * ACPI 2.0+ currently defines a 36-byte RSDP,
-             * but Lenght allows backward-compatible future
+             * but Length allows backward-compatible future
              * extensions.
              *
              * Bound the firmware-provided length to one page
@@ -1017,7 +1017,7 @@ namespace {
 
         void ReleaseResources() noexcept {
             if (m_BootServicesExited) return;
-            
+
             if (m_BootModuleStorage.Size != 0 && m_BootServices != nullptr && m_BootServices->FreePages != nullptr)
                 m_BootServices->FreePages(m_BootModuleStorage.Base, m_BootModuleStorage.Size / PageSize);
 

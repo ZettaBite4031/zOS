@@ -3,7 +3,7 @@
 #include <Kernel/Kernel.hpp>
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>
-#include <Kernel/Initialization/Initialization.hpp>
+#include <Kernel/Initialization/Bootstrap.hpp>
 
 namespace {
     /*

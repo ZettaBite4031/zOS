@@ -2,7 +2,7 @@
 
 #include <Kernel/Devices/Device.hpp>
 #include <Kernel/Memory/MMIO.hpp>
-#include <Kernel/Memory/State.hpp>
+#include <Kernel/Memory/MemoryState.hpp>
 
 namespace Zos::Kernel::Platform::PCI {
     using Memory::Uint32;

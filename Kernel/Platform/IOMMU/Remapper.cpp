@@ -149,7 +149,7 @@ namespace Zos::Kernel::Platform::IOMMU {
         Invalidate(true);
         Write32(GlobalCommand, TranslationEnable);
         start = clock.Milliseconds();
-        while ((Read32(GlobalStatus) & TranslationEnable) == 0) 
+        while ((Read32(GlobalStatus) & TranslationEnable) == 0)
             Require(clock.Milliseconds() - start < 1000, "DMA translation activation timeout");
         m_Active = true;
         Require(FaultFree(), "Unexpected remapping activation fault");
@@ -158,7 +158,7 @@ namespace Zos::Kernel::Platform::IOMMU {
 
     Remapper::Domain* Remapper::Find(const Devices::Device& device) noexcept {
         if (!m_Active) return nullptr;
-        for (auto& domain : m_Domains) 
+        for (auto& domain : m_Domains)
             if (domain.Device == device.Id() && domain.Requester == RequesterId(device.Information())) return &domain;
         return nullptr;
     }

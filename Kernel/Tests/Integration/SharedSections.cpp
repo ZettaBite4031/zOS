@@ -9,7 +9,7 @@
 #include <Kernel/Processes/UserProcessLauncher.hpp>
 #include <Kernel/Synchronization/Event.hpp>
 
-#include <User/SectionTest/Contract.hpp>
+#include <User/Tests/SectionTest/Contract.hpp>
 
 namespace Zos::Kernel::Tests::Integration::SharedSections {
     namespace {

@@ -4,7 +4,7 @@
 #include <Kernel/Objects/Object.hpp>
 #include <Kernel/Devices/Interfaces.hpp>
 
-namespace Zos::Kernel::Modules { class DriverRegistry; }
+namespace Zos::Kernel::Drivers { class DriverRegistry; }
 
 namespace Zos::Kernel::Devices {
     class Device final : public Objects::Object {
@@ -43,7 +43,7 @@ namespace Zos::Kernel::Devices {
         }
 
     private:
-        friend class Modules::DriverRegistry;
+        friend class Drivers::DriverRegistry;
 
         // Called during serialized boot, after the owning DriverImage validates the callbacks.
         [[nodiscard]] bool Bind(Objects::ObjectId driver, unsigned long long context, const ABI::DeviceInterfaceSet& interfaces) noexcept {

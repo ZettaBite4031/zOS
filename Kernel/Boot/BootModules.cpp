@@ -19,7 +19,7 @@ namespace Zos::Kernel::Boot {
         }
     }
 
-    void InitializeModules(Context& context, Memory::State& memory, Modules::DriverRegistry& drivers, Devices::DeviceManager& devices, const Time::MonotonicClock& clock, Platform::IOMMU::Remapper& iommu) noexcept {        
+    void InitializeModules(Context& context, Memory::State& memory, Drivers::DriverRegistry& drivers, Devices::DeviceManager& devices, const Time::MonotonicClock& clock, Platform::IOMMU::Remapper& iommu) noexcept {
         const auto span = context.BootModuleStorage;
         Require(!span.IsEmpty() && context.BootModulePackageSize != 0 && memory.KernelPageMap.IsActive(), "Invalid package lifetime.");
 
@@ -79,5 +79,5 @@ namespace Zos::Kernel::Boot {
 
         Diagnostics::Write("[zOS/Memory] Boot module storage reclaimed.\n");
         Diagnostics::Write("[zOS/Step29] Native boot module package verified.\n");
-    }   
+    }
 }

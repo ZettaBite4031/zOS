@@ -1,15 +1,15 @@
 #pragma once
 
-#include <Kernel/Boot/Context.hpp>
-#include <Kernel/Memory/State.hpp>
-#include <Kernel/Modules/DriverRegistry.hpp>
-#include <Kernel/Architecture/AMD64/State.hpp>
-#include <Kernel/Platform/State.hpp>
-#include <Kernel/Time/State.hpp>
-#include <Kernel/Processes/State.hpp>
-#include <Kernel/Scheduling/State.hpp>
-#include <Kernel/Userspace/State.hpp>
-#include <Kernel/Services/State.hpp>
+#include <Kernel/Boot/BootContext.hpp>
+#include <Kernel/Memory/MemoryState.hpp>
+#include <Kernel/Drivers/DriverRegistry.hpp>
+#include <Kernel/Architecture/AMD64/ArchitectureState.hpp>
+#include <Kernel/Platform/PlatformState.hpp>
+#include <Kernel/Time/TimeState.hpp>
+#include <Kernel/Processes/ProcessState.hpp>
+#include <Kernel/Scheduling/SchedulerState.hpp>
+#include <Kernel/Userspace/Userspace.hpp>
+#include <Kernel/Services/Services.hpp>
 
 namespace Zos::Kernel {
     /*
@@ -23,7 +23,7 @@ namespace Zos::Kernel {
         Boot::Context Boot{};
         Memory::State Memory{};
         Devices::DeviceManager Devices{};
-        Modules::DriverRegistry Drivers{};
+        Drivers::DriverRegistry Drivers{};
         Architecture::AMD64::State Architecture{};
         Platform::State Platform{};
         Time::State Time{};

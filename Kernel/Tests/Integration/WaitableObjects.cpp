@@ -12,7 +12,7 @@
 #include <Kernel/Synchronization/Semaphore.hpp>
 #include <Kernel/Synchronization/Timer.hpp>
 
-#include <User/WaitTest/Contract.hpp>
+#include <User/Tests/WaitTest/Contract.hpp>
 
 namespace Zos::Kernel::Tests::Integration::WaitableObjects {
     namespace {

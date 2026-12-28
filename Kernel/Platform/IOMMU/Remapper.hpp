@@ -2,7 +2,7 @@
 
 #include <Kernel/Devices/Device.hpp>
 #include <Kernel/Memory/MMIO.hpp>
-#include <Kernel/Memory/State.hpp>
+#include <Kernel/Memory/MemoryState.hpp>
 #include <Kernel/Platform/ACPI/ACPI.hpp>
 #include <Kernel/Platform/IOMMU/Translation.hpp>
 #include <Kernel/Time/Clock.hpp>

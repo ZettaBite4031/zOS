@@ -7,7 +7,7 @@
 #include <Kernel/Memory/Layout.hpp>
 #include <Kernel/Processes/UserProcessLauncher.hpp>
 
-#include <User/CityPrograms/Contract.hpp>
+#include <User/Tests/CityPrograms/Contract.hpp>
 
 namespace Zos::Kernel::Tests::Integration::FirstCity {
     namespace {

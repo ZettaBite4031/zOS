@@ -95,11 +95,14 @@ Documentation/               Current contracts and long-term direction
 Kernel/
   Architecture/AMD64/        CPU entry, descriptors, interrupts, paging
   Boot/                      Handoff validation and internalization
+  Devices/                   Device identity, interfaces, MMIO, and DMA
+  Drivers/                   Privileged driver loading, selection, and binding
   Diagnostics/               Kernel diagnostics
   Executables/               Static ELF loading and image views
   Initialization/            Dependency ordering and bootstrap orchestration
   IPC/                       Bounded ports and native message calls
   Memory/                    Physical/virtual allocation, heap, sections, user copy
+  Modules/                   Native user module linking and repository
   Objects/                   Identity, references, handles, valid rights
   Platform/                  ACPI, HPET, platform initialization
   Processes/                 Lifecycle, tokens, isolated launching
@@ -111,10 +114,15 @@ Kernel/
   Time/                      Monotonic clock and scheduling timer
   Runtime/                   Kernel C++/memory support and permanent entry
   Userspace/                 Native entry/fault-policy initialization
+Drivers/Tests/               Boot-selected hardware and driver fixtures
 User/Runtime/                Native user startup and API wrappers
-User/*/                      Service example and regression programs
+User/Services/               Built-in service programs
+User/Tests/                  Regression executables and module fixtures
+User/Modules/                Shared native module linker layout
 Tools/                       Setup, verification, smoke, and source accounting
 ```
+
+See [Code style](Documentation/Style.md) for source organization and formatting conventions.
 
 ## Development environment
 

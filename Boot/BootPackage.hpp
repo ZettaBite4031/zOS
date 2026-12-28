@@ -45,9 +45,9 @@ namespace Zos::Boot {
                     Read32(entry + 36) != 0 || Read64(entry + 56) != 0 || length == 0 ||
                     offset != ((end + BootPackageAlignment - 1) & ~(BootPackageAlignment - 1)) ||
                     offset > size || length > size - offset) return false;
-                for (Uint64 padding = end; padding < offset; padding++) 
+                for (Uint64 padding = end; padding < offset; padding++)
                     if (data[padding] != 0) return false;
-                for (Uint64 previous = 0; previous < i; previous++) 
+                for (Uint64 previous = 0; previous < i; previous++)
                     if (EqualName(entry, Entry(data, previous))) return false;
 
                 end = offset + length;
@@ -111,7 +111,7 @@ namespace Zos::Boot {
                 if (value == 0) { terminated = true; continue; }
                 if (terminated || !((value >= 'A' && value <= 'Z') || (value >= 'a' && value <= 'z') ||
                     (value >= '0' && value <= '9') || value == '_' || value == '-' || value == '.'))
-                    return false;   
+                    return false;
             }
             return terminated && name[0] != 0 && name[0] != '.';
         }

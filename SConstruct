@@ -35,7 +35,8 @@ user_runtime_objects = BuildRuntimeObjects(user_environment, output_root, repo_r
 native_modules = BuildNativeModules(user_environment, output_root, repo_root, tests)
 native_images = BuildNativeImages(user_environment, output_root, repo_root, user_runtime_objects, native_modules, tests)
 driver_names = ["Edu", "Hello", "PciTest", "Unused"] if tests == "Full" else []
-driver_images = [BuildDriverImage(kernel_environment, output_root, repo_root, name)[0] for name in driver_names]
+driver_images = [BuildDriverImage(kernel_environment, output_root, repo_root, name, repo_root / "Drivers" / "Tests" / name)[0]
+                 for name in driver_names]
 boot_package = kernel_environment.Command(target=f"{output_root}/BootModules.zbp", source=driver_images,
                                           action=Action(WriteBootPackage, "Packing boot modules", varlist=["BOOT_MODULE_NAMES"]),
                                           BOOT_MODULE_NAMES=[f"{name}.sys" for name in driver_names])

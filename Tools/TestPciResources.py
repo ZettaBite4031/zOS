@@ -30,7 +30,7 @@ def main() -> int:
             print(f"{optimization}:", flush=True)
             subprocess.run([str(executable)], check=True)
             dma = Path(temporary) / f"dma{optimization}"
-            subprocess.run([*command, str(ROOT / "Tools/Tests/DmaTransfers.cpp"), str(ROOT / "Drivers/Edu/Edu.cpp"),
+            subprocess.run([*command, str(ROOT / "Tools/Tests/DmaTransfers.cpp"), str(ROOT / "Drivers/Tests/Edu/Edu.cpp"),
                             "-o", str(dma)], check=True)
             subprocess.run([str(dma)], check=True)
             iommu = Path(temporary) / f"iommu{optimization}"

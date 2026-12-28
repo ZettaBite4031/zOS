@@ -129,4 +129,3 @@ __asm__(
     ".size InterruptCommonEntry, .-InterruptCommonEntry\n"
     ".popsection\n"
 );
-

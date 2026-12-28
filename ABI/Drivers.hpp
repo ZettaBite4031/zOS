@@ -9,7 +9,7 @@ namespace Zos::ABI {
     inline constexpr unsigned long long DriverProbeValue{ 0x5A4F53535953ULL };
 
     enum class DriverMatch : unsigned int {
-        None, 
+        None,
         PciId,
         PciClass,
     };

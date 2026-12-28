@@ -10,7 +10,7 @@
 #include <Kernel/Objects/Handle.hpp>
 #include <Kernel/Processes/UserProcessLauncher.hpp>
 
-#include <User/IPCTest/Contract.hpp>
+#include <User/Tests/IPCTest/Contract.hpp>
 
 namespace Zos::Kernel::Tests::Integration::NativeIPC {
     namespace {

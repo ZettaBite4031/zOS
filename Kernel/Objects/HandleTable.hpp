@@ -2,7 +2,7 @@
 
 #include <Kernel/Objects/Handle.hpp>
 #include <Kernel/Objects/Object.hpp>
-#include <Kernel/Objects/SelfTest.hpp>
+#include <Kernel/Objects/ObjectSelfTest.hpp>
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
 
 namespace Zos::Kernel::Security { class CapabilityAccess; }

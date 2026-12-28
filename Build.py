@@ -155,14 +155,14 @@ def _run_debug_session(repository_root: Path, configuration: str, gdb_port: int,
         "-ex",
         f"target remote 127.0.0.1:{gdb_port}",
         "-ex",
-        "thbreak KernelMain",
+        "thbreak KernelEntry",
         "-ex",
         "continue",
     ]
 
     print(f"Starting QEMU paused with GDB server on 127.0.0.1:{gdb_port}.")
     print(f"QEMU debug-console output: {qemu_log_path}")
-    print("GDB will stop automatically immediately before KernelMain executes.")
+    print("GDB will stop automatically immediately before KernelEntry executes.")
     print("Use Ctrl+C inside GDB to interrupt guest execution after continuing.")
 
     with qemu_log_path.open("w", encoding="utf-8") as qemu_log:

@@ -9,7 +9,7 @@
 #include <Kernel/Memory/UserCopy.hpp>
 #include <Kernel/Security/CapabilityAccess.hpp>
 #include <Kernel/Synchronization/Event.hpp>
-#include <User/SecurityProbe/Contract.hpp>
+#include <User/Tests/SecurityProbe/Contract.hpp>
 
 namespace Zos::Kernel::Tests::Integration::ProcessSecurity {
     namespace {

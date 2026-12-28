@@ -1,6 +1,6 @@
 #include <Kernel/Tests/Integration/BootSuite.hpp>
 
-#include <Kernel/Synchronization/SelfTest.hpp>
+#include <Kernel/Synchronization/SynchronizationSelfTest.hpp>
 #include <Kernel/Tests/Integration/FirstCity.hpp>
 #include <Kernel/Tests/Integration/NativeUserspace.hpp>
 #include <Kernel/Tests/Integration/ObjectHandles.hpp>
@@ -13,7 +13,7 @@
 #include <Kernel/Tests/Integration/NativeModules.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 
-#include <Kernel/IPC/SelfTest.hpp>
+#include <Kernel/IPC/IpcSelfTest.hpp>
 
 namespace Zos::Kernel::Tests::Integration {
     void RunBootSuite(KernelRuntime& runtime) noexcept {

@@ -21,7 +21,7 @@ SECTIONS
     .text ALIGN(0x1000) :
     {
         __TextStart = .;
-        KEEP(*(.text.KernelMain))
+        KEEP(*(.text.KernelEntry))
         *(.text .text.*)
 
         . = ALIGN(0x1000);

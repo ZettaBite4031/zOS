@@ -7,7 +7,7 @@
 #include <Kernel/Objects/Object.hpp>
 #include <Kernel/Processes/UserProcessLauncher.hpp>
 
-#include <User/ObjectTest/Contract.hpp>
+#include <User/Tests/ObjectTest/Contract.hpp>
 
 namespace Zos::Kernel::Tests::Integration::ObjectHandles {
     namespace {

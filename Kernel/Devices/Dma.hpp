@@ -1,7 +1,7 @@
 #pragma once
 
 #include <ABI/Drivers.hpp>
-#include <Kernel/Memory/State.hpp>
+#include <Kernel/Memory/MemoryState.hpp>
 #include <Kernel/Platform/IOMMU/Remapper.hpp>
 
 namespace Zos::Kernel::Devices {

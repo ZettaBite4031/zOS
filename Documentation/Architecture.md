@@ -72,7 +72,7 @@ Ports hold bounded fixed-size message queues and receive waiters. The kernel sta
 
 The service manager requires kernel management authority to register/start/broker services. Each service has its own bounded supervisor port plus private request/reply ports. READY validation checks queue provenance and stamped identity. Poll work is bounded. An immutable service client policy and pre-execution delegation authorize exactly one client process for the service instance's lifetime.
 
-The built-in `SystemService` is a deliberately public transform/probe example, not a privileged catch-all. Its example messages and failure-injection startup value live in `User/SystemService/Contract.hpp`; general service bootstrap data remains in `ABI/Services.hpp`. Program-specific `StartupData` is opaque to the kernel and grants no authority.
+The built-in `SystemService` is a deliberately public transform/probe example, not a privileged catch-all. Its example messages and failure-injection startup value live in `User/Services/SystemService/Contract.hpp`; general service bootstrap data remains in `ABI/Services.hpp`. Program-specific `StartupData` is opaque to the kernel and grants no authority.
 
 Service exit/fault becomes a retained failure record. Restart, discovery, reconnection, multi-client reply isolation, endpoint shutdown/cancellation, and completing waits when a peer dies remain future work. Existing blocked IPC callers must not assume supervision alone completes their operations.
 

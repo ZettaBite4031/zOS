@@ -21,7 +21,7 @@ namespace Zos::Kernel::Devices {
                 entry.Header.Version != ABI::DiagnosticInterfaceVersion || entry.Header.Size != sizeof(entry) ||
                 entry.QueryDiagnostic == nullptr || !executable(entry.QueryDiagnostic)) return false;
 
-            for (unsigned int j = 0; j < i; j++) 
+            for (unsigned int j = 0; j < i; j++)
                 if (interfaces.Entries[j].Header.Type == entry.Header.Type) return false;
         }
 

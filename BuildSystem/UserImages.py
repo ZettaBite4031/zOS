@@ -29,24 +29,24 @@ class NativeModule:
 
 
 NATIVE_IMAGES = (
-    NativeImage("FirstProgram", "FirstProgram", "FirstUserProgram"),
-    NativeImage("CityExit", "CityPrograms", "CityExit", (("ZOS_CITY_ROLE", 1),)),
-    NativeImage("CityFault", "CityPrograms", "CityFault", (("ZOS_CITY_ROLE", 2),)),
-    NativeImage("CitySurvivor", "CityPrograms", "CitySurvivor", (("ZOS_CITY_ROLE", 3),)),
-    NativeImage("ObjectTest", "ObjectTest", "ObjectTest"),
-    NativeImage("WaitTest", "WaitTest", "WaitTest"),
-    NativeImage("SectionTest", "SectionTest", "SectionTest"),
-    NativeImage("IPCTest", "IPCTest", "IPCTest"),
-    NativeImage("SystemService", "SystemService", "SystemService", Required=True),
-    NativeImage("ServiceClient", "ServiceClient", "ServiceClient"),
-    NativeImage("SecurityProbe", "SecurityProbe", "SecurityProbe"),
-    NativeImage("ModuleTest", "ModuleTest", "ModuleTest", Libraries=("ZosMath",)),
-    NativeImage("ModuleRollbackTest", "ModuleRollbackTest", "ModuleRollbackTest", Libraries=("ZosMath", "ZosMissing")),
+    NativeImage("FirstProgram", "Tests/FirstProgram", "FirstUserProgram"),
+    NativeImage("CityExit", "Tests/CityPrograms", "CityExit", (("ZOS_CITY_ROLE", 1),)),
+    NativeImage("CityFault", "Tests/CityPrograms", "CityFault", (("ZOS_CITY_ROLE", 2),)),
+    NativeImage("CitySurvivor", "Tests/CityPrograms", "CitySurvivor", (("ZOS_CITY_ROLE", 3),)),
+    NativeImage("ObjectTest", "Tests/ObjectTest", "ObjectTest"),
+    NativeImage("WaitTest", "Tests/WaitTest", "WaitTest"),
+    NativeImage("SectionTest", "Tests/SectionTest", "SectionTest"),
+    NativeImage("IPCTest", "Tests/IPCTest", "IPCTest"),
+    NativeImage("SystemService", "Services/SystemService", "SystemService", Required=True),
+    NativeImage("ServiceClient", "Tests/ServiceClient", "ServiceClient"),
+    NativeImage("SecurityProbe", "Tests/SecurityProbe", "SecurityProbe"),
+    NativeImage("ModuleTest", "Tests/ModuleTest", "ModuleTest", Libraries=("ZosMath",)),
+    NativeImage("ModuleRollbackTest", "Tests/ModuleRollbackTest", "ModuleRollbackTest", Libraries=("ZosMath", "ZosMissing")),
 )
 
 NATIVE_MODULES = (
-    NativeModule("ZosMath", "ZosMath", "ZosMath", "zos.math@1.zdl", (1, 0, 0)),
-    NativeModule("ZosMissing", "ZosMissing", "ZosMissing", "zos.missing@1.zdl", (1, 0, 0), Embedded=False),
+    NativeModule("ZosMath", "Tests/Modules/ZosMath", "ZosMath", "zos.math@1.zdl", (1, 0, 0)),
+    NativeModule("ZosMissing", "Tests/Modules/ZosMissing", "ZosMissing", "zos.missing@1.zdl", (1, 0, 0), Embedded=False),
 )
 
 
@@ -105,7 +105,7 @@ def BuildNativeModules(environment, output_root, repo_root, tests="Full"):
     modules = []
     linker_script = File(str(Path(repo_root) / "User" / "Modules" / "Linker.ld"))
     for module in ModuleDescriptions(tests):
-        directory = Path(repo_root) / "User" / "Modules" / module.Directory
+        directory = Path(repo_root) / "User" / module.Directory
         selected = environment.Clone()
         selected.Append(CCFLAGS=["-fPIC", "-fvisibility=hidden"])
         sources = _sources(directory)

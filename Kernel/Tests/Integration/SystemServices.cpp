@@ -1,4 +1,4 @@
-#include <User/SystemService/Contract.hpp>
+#include <User/Services/SystemService/Contract.hpp>
 
 #include <Kernel/Tests/Integration/SystemServices.hpp>
 
@@ -10,7 +10,7 @@
 #include <Kernel/Processes/UserProcessLauncher.hpp>
 #include <Kernel/Services/ServiceManager.hpp>
 
-#include <User/ServiceClient/Contract.hpp>
+#include <User/Tests/ServiceClient/Contract.hpp>
 
 namespace Zos::Kernel::Tests::Integration::SystemServices {
     namespace {

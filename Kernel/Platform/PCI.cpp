@@ -17,7 +17,7 @@ namespace Zos::Kernel::Platform::PCI {
         };
 
         static_assert(sizeof(Allocation) == 16);
-        
+
         inline constexpr Uint64 BusBytes{ 1ULL << 20 };
         inline constexpr Uint32 MaximumAllocations{ 8 };
 
@@ -78,7 +78,7 @@ namespace Zos::Kernel::Platform::PCI {
 
                         const Uint32 bars = information.HeaderType == 0 ? 6 : information.HeaderType == 1 ? 2 : 0;
                         for (Uint32 i = 0; i < bars; i++) information.Bars[i] = registers[4 + i];
-                        
+
                         const PhysicalSpan ecam{
                             PhysicalAddress(allocation.Base + static_cast<Uint64>(allocation.FirstBus) * BusBytes),
                             (static_cast<Uint64>(allocation.LastBus) - allocation.FirstBus + 1) * (BusBytes / PageSize),
@@ -129,7 +129,7 @@ namespace Zos::Kernel::Platform::PCI {
         const Uint64 count = (header->Length - header_size) / sizeof(Allocation);
         Require(count <= MaximumAllocations, "Too many MCFG allocations.");
         const auto* bytes = reinterpret_cast<const Uint8*>(header);
-        for (Uint64 i = sizeof(ACPI::DescriptionHeader); i < header_size; i++) 
+        for (Uint64 i = sizeof(ACPI::DescriptionHeader); i < header_size; i++)
             Require(bytes[i] == 0, "Invalid MCFG reserved field.");
         const auto* allocations = reinterpret_cast<const Allocation*>(bytes + header_size);
         for (Uint64 i = 0; i < count; i++) {

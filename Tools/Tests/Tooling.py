@@ -367,6 +367,18 @@ class ImageBuildTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Images.ModuleDescriptions()
 
+    def test_registered_sources_follow_component_ownership(self):
+        for image in Images.ImageDescriptions("Full"):
+            directory = ROOT / "User" / image.Directory
+            self.assertTrue(Images._sources(directory), image.Name)
+            self.assertTrue((directory / "Linker.ld").is_file(), image.Name)
+            self.assertEqual(directory.relative_to(ROOT / "User").parts[0], "Services" if image.Required else "Tests")
+        for module in Images.ModuleDescriptions("Full"):
+            directory = ROOT / "User" / module.Directory
+            self.assertTrue(Images._sources(directory), module.Name)
+            self.assertEqual(directory.relative_to(ROOT / "User").parts[:2], ("Tests", "Modules"))
+        self.assertTrue((ROOT / "User/Modules/Linker.ld").is_file())
+
     def test_c_and_cpp_share_target_and_safety_flags(self):
         toolchain = types.SimpleNamespace(Bin=Path("/tmp/bin"), Clang="clang", ClangXX="clang++", Lld="ld.lld", LldLink="lld-link")
         for create, target in ((Environments.CreateKernelEnvironment, "x86_64-unknown-none-elf"),
