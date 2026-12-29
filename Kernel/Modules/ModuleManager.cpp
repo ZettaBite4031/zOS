@@ -3,6 +3,7 @@
 #include <Kernel/Architecture/AMD64/Paging.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/ELF.hpp>
+#include <Shared/Executables/ImageView.hpp>
 #include <Kernel/Support/Integer.hpp>
 #include <Kernel/Executables/UserExecutableLoader.hpp>
 #include <Kernel/Memory/Layout.hpp>
@@ -18,7 +19,6 @@ namespace Zos::Kernel::Modules {
 
         inline constexpr Uint64 MaximumDynamicEntries{ 1024 };
         inline constexpr Uint64 MaximumDynamicSymbols{ 4096 };
-        inline constexpr Uint32 KnownProgramFlags{ ELF::ProgramFlag::Read | ELF::ProgramFlag::Write | ELF::ProgramFlag::Execute };
 
         struct ImageLayout final {
             const Uint8* Bytes{};
@@ -118,30 +118,28 @@ namespace Zos::Kernel::Modules {
             const Uint64 maximum_bytes = type == ELF::FileType::Dynamic ? MaximumModuleFileBytes : MaximumStaticUserFileBytes;
             if (!view.IsValid() || view.Size < sizeof(ELF::Header) || view.Size > maximum_bytes) return ModuleLoadError::InvalidImage;
 
-            const auto* header = reinterpret_cast<const ELF::Header*>(view.Data);
-            if (header->Identification[0] != ELF::Magic0 || header->Identification[1] != ELF::Magic1 ||
-                header->Identification[2] != ELF::Magic2 || header->Identification[3] != ELF::Magic3 ||
-                header->Identification[4] != ELF::Class64 || header->Identification[5] != ELF::LittleEndian ||
-                header->Identification[6] != ELF::CurrentVersion || header->Version != ELF::CurrentVersion ||
-                header->HeaderSize != sizeof(ELF::Header) || header->Type != type)
-                return ModuleLoadError::UnsupportedFormat;
-
-            if (header->MachineValue != ELF::Machine::AMD64)
-                return ModuleLoadError::UnsupportedMachine;
-
-            if (header->ProgramHeaderEntrySize != sizeof(ELF::ProgramHeader) || header->ProgramHeaderCount == 0 || header->ProgramHeaderCount > 64 ||
-                !RangeInside(header->ProgramHeaderOffset, static_cast<Uint64>(header->ProgramHeaderCount) * sizeof(ELF::ProgramHeader), view.Size))
-                return ModuleLoadError::InvalidImage;
-
+            ELF::ImageView parsed;
+            switch (parsed.Initialize(view.Data, view.Size, type, 64)) {
+            case ELF::ImageError::Success: break;
+            case ELF::ImageError::Machine: return ModuleLoadError::UnsupportedMachine;
+            case ELF::ImageError::TooSmall:
+            case ELF::ImageError::ProgramTable:
+            case ELF::ImageError::ProgramLimit: return ModuleLoadError::InvalidImage;
+            default: return ModuleLoadError::UnsupportedFormat;
+            }
+            const auto* header = parsed.FileHeader;
             output.Bytes = view.Data;
             output.Size = view.Size;
             output.Header = header;
-            output.Programs = reinterpret_cast<const ELF::ProgramHeader*>(view.Data + header->ProgramHeaderOffset);
+            output.Programs = parsed.Programs;
 
             for (Uint64 i = 0; i < header->ProgramHeaderCount; i++) {
                 const ELF::ProgramHeader& program = output.Programs[i];
                 if (program.Type == ELF::ProgramType::Interpreter || program.Type == ELF::ProgramType::Tls)
                     return ModuleLoadError::UnsupportedProgramHeader;
+
+                if (program.Type == ELF::ProgramType::Load && !ELF::ValidLoadRange(program, view.Size))
+                    return ModuleLoadError::InvalidImage;
 
                 if (program.Type == ELF::ProgramType::Dynamic) {
                     if (output.HasDynamic || program.FileSize == 0 || (program.FileSize % sizeof(ELF::DynamicEntry)) != 0 ||
@@ -151,6 +149,19 @@ namespace Zos::Kernel::Modules {
                     output.DynamicCount = program.FileSize / sizeof(ELF::DynamicEntry);
                     output.HasDynamic = true;
                 }
+            }
+
+            if (output.HasDynamic) {
+                bool backed = false;
+                for (Uint64 i = 0; i < header->ProgramHeaderCount; ++i) {
+                    const auto& program = output.Programs[i];
+                    if (program.Type == ELF::ProgramType::Dynamic) {
+                        backed = FilePointer(output, program.VirtualAddress, program.FileSize) ==
+                            reinterpret_cast<const Uint8*>(output.Dynamic);
+                        break;
+                    }
+                }
+                if (!backed) return ModuleLoadError::InvalidDynamicTable;
             }
 
             if (output.DynamicCount > MaximumDynamicEntries)
@@ -225,7 +236,8 @@ namespace Zos::Kernel::Modules {
 
             output.Strings = static_cast<const char*>(FilePointer(image, string_table, output.StringBytes));
             output.Hash = static_cast<const Uint32*>(FilePointer(image, hash_table, 2 * sizeof(Uint32)));
-            if (output.Strings == nullptr || output.Hash == nullptr)
+            if (output.Strings == nullptr || output.Hash == nullptr ||
+                reinterpret_cast<Uint64>(output.Hash) % alignof(Uint32) != 0)
                 return ModuleLoadError::InvalidDynamicTable;
 
             output.SymbolCount = output.Hash[1];
@@ -278,15 +290,12 @@ namespace Zos::Kernel::Modules {
                 const ELF::ProgramHeader& program = image.Programs[i];
                 if (program.Type != ELF::ProgramType::Load || program.MemorySize == 0) continue;
 
-                if (count >= MaximumModuleSegments || program.FileSize > program.MemorySize ||
-                    !RangeInside(program.Offset, program.FileSize, image.Size) ||
+                if (count >= MaximumModuleSegments || !ELF::ValidLoadRange(program, image.Size) ||
                     !VirtualAddress(program.VirtualAddress).IsPageAligned() || (program.Offset & (PageSize - 1)) != 0 ||
-                    (program.Flags & ~KnownProgramFlags) != 0 || (program.Flags & ELF::ProgramFlag::Read) == 0 ||
-                    ((program.Flags & ELF::ProgramFlag::Write) != 0 && (program.Flags & ELF::ProgramFlag::Execute) != 0))
+                    !ELF::ValidLoadPermissions(program))
                     return ModuleLoadError::InvalidImage;
 
-                if (program.Alignment > 1 && (!IsPowerOfTwo(program.Alignment) || program.Alignment < PageSize ||
-                    (program.VirtualAddress % program.Alignment) != (program.Offset % program.Alignment)))
+                if (program.Alignment > 1 && program.Alignment < PageSize)
                     return ModuleLoadError::InvalidImage;
 
                 Uint64 end{};
@@ -456,7 +465,7 @@ namespace Zos::Kernel::Modules {
                     return ModuleLoadError::InvalidMetadata;
 
                 const auto* source = static_cast<const ABI::ZdlDescriptor*>(FilePointer(image, symbol.Value, sizeof(descriptor)));
-                if (source == nullptr) return ModuleLoadError::InvalidMetadata;
+                if (source == nullptr || reinterpret_cast<Uint64>(source) % alignof(ABI::ZdlDescriptor) != 0) return ModuleLoadError::InvalidMetadata;
 
                 descriptor = *source;
                 return ModuleLoadError::Success;

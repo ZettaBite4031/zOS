@@ -3,6 +3,7 @@
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/ELF.hpp>
+#include <Shared/Executables/ImageView.hpp>
 #include <Kernel/Support/Integer.hpp>
 #include <Kernel/Devices/Interfaces.hpp>
 
@@ -158,20 +159,12 @@ namespace Zos::Kernel::Drivers {
         }
 
         [[nodiscard]] bool Inspect(ExecutableImageView image, DriverLayout& layout) noexcept {
-            if (!image.IsValid() || image.Size < sizeof(ELF::Header) || image.Size > 4 * MaximumImageBytes ||
-                reinterpret_cast<Uint64>(image.Data) % alignof(ELF::Header) != 0) return false;
-            const auto& header = *reinterpret_cast<const ELF::Header*>(image.Data);
-            const auto* id = header.Identification;
-            if (id[0] != ELF::Magic0 || id[1] != ELF::Magic1 || id[2] != ELF::Magic2 || id[3] != ELF::Magic3 ||
-                id[4] != ELF::Class64 || id[5] != ELF::LittleEndian || id[6] != ELF::CurrentVersion ||
-                header.Type != ELF::FileType::Dynamic || header.MachineValue != ELF::Machine::AMD64 ||
-                header.Version != ELF::CurrentVersion || header.HeaderSize != sizeof(ELF::Header) ||
-                header.ProgramHeaderEntrySize != sizeof(ELF::ProgramHeader) || header.ProgramHeaderCount == 0 ||
-                header.ProgramHeaderCount > 16 || header.ProgramHeaderOffset % alignof(ELF::ProgramHeader) != 0 ||
-                !RangeInside(header.ProgramHeaderOffset, header.ProgramHeaderCount * sizeof(ELF::ProgramHeader), image.Size)) return false;
-
+            ELF::ImageView parsed;
+            if (!image.IsValid() || image.Size > 4 * MaximumImageBytes ||
+                parsed.Initialize(image.Data, image.Size, ELF::FileType::Dynamic, 16) != ELF::ImageError::Success) return false;
+            const auto& header = *parsed.FileHeader;
             layout.Image = image;
-            layout.Programs = reinterpret_cast<const ELF::ProgramHeader*>(image.Data + header.ProgramHeaderOffset);
+            layout.Programs = parsed.Programs;
             layout.ProgramCount = header.ProgramHeaderCount;
             layout.Entry = header.Entry;
             const ELF::ProgramHeader* descriptor{};
@@ -193,7 +186,7 @@ namespace Zos::Kernel::Drivers {
                 }
                 if (program.Type != ELF::ProgramType::Load) return false;
                 if (program.Flags != ELF::Read && program.Flags != (ELF::Read | ELF::Write) && program.Flags != (ELF::Read | ELF::Execute)) return false;
-                if (program.MemorySize == 0 || program.FileSize > program.MemorySize || program.Alignment != PageSize || program.VirtualAddress % PageSize != 0 ||
+                if (program.MemorySize == 0 || !ELF::ValidLoadRange(program, image.Size) || program.Alignment != PageSize || program.VirtualAddress % PageSize != 0 ||
                     program.Offset % PageSize != 0 || !RangeInside(program.VirtualAddress, program.MemorySize, MaximumImageBytes)) return false;
 
                 Uint64 end{};

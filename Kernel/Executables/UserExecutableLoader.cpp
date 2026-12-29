@@ -2,6 +2,7 @@
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/ELF.hpp>
+#include <Shared/Executables/ImageView.hpp>
 #include <Kernel/Memory/Layout.hpp>
 #include <Kernel/Memory/PrivateBacking.hpp>
 #include <Kernel/Support/Integer.hpp>
@@ -14,11 +15,6 @@ namespace Zos::Kernel::Executables {
 
         inline constexpr Uint64 MinimumUserAddress{ 64 * 1024 };
         inline constexpr Uint64 UserAddressLimit{ 0x0000800000000000ULL };
-        inline constexpr Uint32 KnownProgramFlags{
-            ELF::ProgramFlag::Read |
-            ELF::ProgramFlag::Write |
-            ELF::ProgramFlag::Execute
-        };
 
         struct SegmentPlan final {
             VirtualSpan Virtual{};
@@ -125,42 +121,22 @@ namespace Zos::Kernel::Executables {
         if (image_size > MaximumStaticUserFileBytes)
             return UserExecutableLoadError::ResourceLimitExceeded;
 
-        const auto* header = reinterpret_cast<const ELF::Header*>(image);
-        const Uint8* identification = header->Identification;
-
-        if (identification[0] != ELF::Magic0 || identification[1] != ELF::Magic1 ||
-            identification[2] != ELF::Magic2 || identification[3] != ELF::Magic3)
-            return UserExecutableLoadError::InvalidMagic;
-
-        if (identification[4] != ELF::Class64)
-            return UserExecutableLoadError::UnsupportedClass;
-
-        if (identification[5] != ELF::LittleEndian)
-            return UserExecutableLoadError::UnsupportedEndianness;
-
-        if (identification[6] != ELF::CurrentVersion || header->Version != ELF::CurrentVersion)
-            return UserExecutableLoadError::UnsupportedVersion;
-
-        if (header->Type != ELF::FileType::Executable)
-            return UserExecutableLoadError::UnsupportedFileType;
-
-        if (header->MachineValue != ELF::Machine::AMD64)
-            return UserExecutableLoadError::UnsupportedMachine;
-
-        if (header->HeaderSize != sizeof(ELF::Header) || header->ProgramHeaderEntrySize != sizeof(ELF::ProgramHeader))
-            return UserExecutableLoadError::InvalidHeader;
-
-        if (header->ProgramHeaderCount == 0 || header->ProgramHeaderOffset > image_size)
-            return UserExecutableLoadError::InvalidProgramHeaderTable;
-
-        if (header->ProgramHeaderCount > MaximumStaticProgramHeaders)
-            return UserExecutableLoadError::ResourceLimitExceeded;
-
-        const Uint64 program_header_bytes = static_cast<Uint64>(header->ProgramHeaderCount) * sizeof(ELF::ProgramHeader);
-        if (!RangeInside(header->ProgramHeaderOffset, program_header_bytes, image_size))
-            return UserExecutableLoadError::InvalidProgramHeaderTable;
-
-        const auto* program_headers = reinterpret_cast<const ELF::ProgramHeader*>(image + header->ProgramHeaderOffset);
+        ELF::ImageView view;
+        switch (view.Initialize(image, image_size, ELF::FileType::Executable, MaximumStaticProgramHeaders)) {
+        case ELF::ImageError::Success: break;
+        case ELF::ImageError::TooSmall: return UserExecutableLoadError::ImageTooSmall;
+        case ELF::ImageError::Magic: return UserExecutableLoadError::InvalidMagic;
+        case ELF::ImageError::Class: return UserExecutableLoadError::UnsupportedClass;
+        case ELF::ImageError::Endianness: return UserExecutableLoadError::UnsupportedEndianness;
+        case ELF::ImageError::Version: return UserExecutableLoadError::UnsupportedVersion;
+        case ELF::ImageError::Type: return UserExecutableLoadError::UnsupportedFileType;
+        case ELF::ImageError::Machine: return UserExecutableLoadError::UnsupportedMachine;
+        case ELF::ImageError::Header: return UserExecutableLoadError::InvalidHeader;
+        case ELF::ImageError::ProgramTable: return UserExecutableLoadError::InvalidProgramHeaderTable;
+        case ELF::ImageError::ProgramLimit: return UserExecutableLoadError::ResourceLimitExceeded;
+        }
+        const auto* header = view.FileHeader;
+        const auto* program_headers = view.Programs;
         SegmentPlan plans[MaximumStaticLoadSegments]{};
         Uint64 load_segment_count{};
         Uint64 image_pages{};
@@ -172,21 +148,19 @@ namespace Zos::Kernel::Executables {
             if (program.Type == ELF::ProgramType::Interpreter)
                 return UserExecutableLoadError::DynamicImageUnsupported;
 
-            if (program.Type != ELF::ProgramType::Load || program.MemorySize == 0)
-                continue;
+            if (program.Type != ELF::ProgramType::Load) continue;
+            if (!ELF::ValidLoadRange(program, image_size)) return UserExecutableLoadError::InvalidSegment;
+            if (program.MemorySize == 0) continue;
 
             if (load_segment_count >= MaximumStaticLoadSegments)
                 return UserExecutableLoadError::TooManyLoadSegments;
 
-            if (program.FileSize > program.MemorySize ||
-                !RangeInside(program.Offset, program.FileSize, image_size) ||
-                !VirtualAddress(program.VirtualAddress).IsPageAligned() ||
+            if (!VirtualAddress(program.VirtualAddress).IsPageAligned() ||
                 (program.Offset & (PageSize - 1)) != 0)
                 return UserExecutableLoadError::InvalidSegment;
 
             if (program.Alignment > 1) {
-                if (!IsPowerOfTwo(program.Alignment) || program.Alignment < PageSize ||
-                    (program.VirtualAddress % program.Alignment) != (program.Offset % program.Alignment))
+                if (program.Alignment < PageSize)
                     return UserExecutableLoadError::InvalidSegment;
             }
 
@@ -198,9 +172,7 @@ namespace Zos::Kernel::Executables {
             if (!TryAlignUp(memory_end, PageSize, mapped_end) || !IsUserRange(program.VirtualAddress, mapped_end))
                 return UserExecutableLoadError::InvalidSegment;
 
-            if ((program.Flags & ~KnownProgramFlags) != 0 ||
-                (program.Flags & ELF::ProgramFlag::Read) == 0 ||
-                ((program.Flags & ELF::ProgramFlag::Write) != 0 && (program.Flags & ELF::ProgramFlag::Execute) != 0))
+            if (!ELF::ValidLoadPermissions(program))
                 return UserExecutableLoadError::UnsupportedSegmentPermissions;
 
             PageAccess access = PageAccess::Read | PageAccess::User;
@@ -235,7 +207,7 @@ namespace Zos::Kernel::Executables {
             };
 
             if ((program.Flags & ELF::ProgramFlag::Execute) != 0 &&
-                header->Entry >= program.VirtualAddress && header->Entry - program.VirtualAddress < program.MemorySize)
+                header->Entry >= program.VirtualAddress && header->Entry - program.VirtualAddress < program.FileSize)
                 entry_is_executable = true;
 
             load_segment_count++;

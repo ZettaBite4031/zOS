@@ -91,6 +91,7 @@ ABI/                         Shared native values and contracts
 Boot/UEFI/                   Firmware loader and handoff
 Boot/Protocol.hpp            Firmware-independent boot protocol
 BuildSystem/                 Target environments, toolchain, image registry, QEMU
+Shared/Executables/          ELF64 format and bounded structural admission
 Documentation/               Current contracts and long-term direction
 Kernel/
   Architecture/AMD64/        CPU entry, descriptors, interrupts, paging

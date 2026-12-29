@@ -29,6 +29,7 @@ def make_plan(root: Path, args) -> tuple[Task, ...]:
             ("Foundation", "Foundational primitives", ()),
             ("SecurityPolicy", "Security policy", ("--sanitize",)),
             ("BootPackage", "Boot package", ()),
+            ("ExecutableAdmission", "ELF admission and UEFI handoff", ()),
             ("DriverSelection", "Driver and device contracts", ()),
             ("PciResources", "PCI, DMA and IOMMU", ()),
             ("SchedulerRuntime", "Scheduler and deferred runtime", ()),

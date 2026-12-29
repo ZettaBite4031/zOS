@@ -84,6 +84,7 @@ namespace {
     bool g_Opened{};
     bool g_RejectOpen{};
     bool g_ShortRead{};
+    bool g_RejectClose{};
     Firmware::FileProtocol g_Handle{};
 
     Firmware::Status Open(Firmware::FileProtocol*, Firmware::FileProtocol** file, Firmware::Char16*, Uint64, Uint64) {
@@ -97,6 +98,7 @@ namespace {
 
     Firmware::Status Close(Firmware::FileProtocol*) {
         assert(g_Opened);
+        if (g_RejectClose) return Firmware::DeviceError;
         g_Opened = false;
         return Firmware::Success;
     }
@@ -148,8 +150,9 @@ namespace {
 
         PhysicalRange storage{};
         Uint64 size{};
+        Firmware::FileProtocol* file{};
         g_File = &bytes;
-        assert(Firmware::ReadBootPackage(services, root, storage, size) == Firmware::Success);
+        assert(Firmware::ReadBootPackage(services, root, storage, size, file) == Firmware::Success);
         assert(g_Allocated && !g_Opened && size == bytes.size() && storage.Size == sizeof(g_Backing));
         assert(std::memcmp(g_Backing, bytes.data(), bytes.size()) == 0);
         assert(Free(storage.Base, 1) == Firmware::Success);
@@ -159,17 +162,24 @@ namespace {
         auto tampered = bytes;
         tampered.back() ^= 1;
         g_File = &tampered;
-        assert(Firmware::IsError(Firmware::ReadBootPackage(services, root, storage, size)));
+        assert(Firmware::IsError(Firmware::ReadBootPackage(services, root, storage, size, file)));
         assert(!g_Allocated && !g_Opened && storage.Size == 0 && size == 0);
 
         g_File = &bytes;
         g_ShortRead = true;
-        assert(Firmware::IsError(Firmware::ReadBootPackage(services, root, storage, size)));
+        assert(Firmware::IsError(Firmware::ReadBootPackage(services, root, storage, size, file)));
         assert(!g_Allocated && !g_Opened && storage.Size == 0 && size == 0);
         g_ShortRead = false;
 
+        g_RejectClose = true;
+        assert(Firmware::IsError(Firmware::ReadBootPackage(services, root, storage, size, file)));
+        assert(!g_Allocated && g_Opened && file == &g_Handle && storage.Size == 0 && size == 0);
+        g_RejectClose = false;
+        assert(file->Close(file) == Firmware::Success);
+        file = nullptr;
+
         g_RejectOpen = true;
-        assert(Firmware::IsError(Firmware::ReadBootPackage(services, root, storage, size)));
+        assert(Firmware::IsError(Firmware::ReadBootPackage(services, root, storage, size, file)));
         assert(!g_Allocated && !g_Opened && storage.Size == 0 && size == 0);
         g_RejectOpen = false;
     }

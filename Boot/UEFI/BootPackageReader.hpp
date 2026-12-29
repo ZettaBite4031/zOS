@@ -9,13 +9,12 @@ namespace Zos::Boot {
     [[nodiscard]] const Uint8* ExpectedBootPackageDigest() noexcept;
 
     namespace UEFI {
-        [[nodiscard]] inline Status ReadBootPackage(BootServices& services, FileProtocol& root, PhysicalRange& storage, Uint64& size) noexcept {
-            if (root.Open == nullptr || storage.Base != 0 || storage.Size != 0 || size != 0 ||
+        [[nodiscard]] inline Status ReadBootPackage(BootServices& services, FileProtocol& root, PhysicalRange& storage, Uint64& size, FileProtocol*& file) noexcept {
+            if (file != nullptr || root.Open == nullptr || storage.Base != 0 || storage.Size != 0 || size != 0 ||
                 services.AllocatePages == nullptr || services.FreePages == nullptr || services.SetMem == nullptr)
                 return InvalidParameter;
 
             static Char16 path[] = u"\\zOS\\BootModules.zbp";
-            FileProtocol* file{};
             Status status = root.Open(&root, &file, path, FileModeRead, 0);
             if (IsError(status)) return status;
             if (file == nullptr || file->Close == nullptr) return DeviceError;
@@ -66,6 +65,7 @@ namespace Zos::Boot {
 
             status = read();
             const Status close_status = file->Close(file);
+            if (!IsError(close_status)) file = nullptr;
             if (!IsError(status) && IsError(close_status)) status = close_status;
             if (IsError(status) && storage.Size != 0) {
                 const Status release = services.FreePages(storage.Base, storage.Size / 4096);
