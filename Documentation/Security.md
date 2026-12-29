@@ -45,6 +45,8 @@ A service instance has one exclusive client process for its entire lifetime. Cli
 
 The built-in transform/probe service explicitly allows Application principals. This is a deliberate policy for a harmless public probe, not the default for other services. Tests also create a service restricted to exact application principals.
 
+Endpoint closure is a kernel-owner operation, not a new Ring 3 management privilege. A service failure withdraws operational send/receive even for previously delegated handles; those handles retain object identity until their normal close. A failed/cancelled receive leaves the user output unchanged. Explicit service shutdown checks the existing service-management privilege; it does not forcibly terminate a live user context. Closing one service does not revoke another service's endpoints. Connection binding is still one client per service instance; no automatic rebinding is performed.
+
 ## Memory, execution, and finite work
 
 User-copy checks canonical ranges, overflow, every page's effective user/write permissions, and physical backing before writing. Translation combines U/S and R/W across all paging levels and NX across any level. Validation and the complete copy share one local critical section; receive revalidates after waking from a blocking wait. Failed prevalidation does not partially overwrite the output.

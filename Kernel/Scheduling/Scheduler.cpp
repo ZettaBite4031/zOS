@@ -222,6 +222,13 @@ namespace Zos::Kernel::Scheduling {
         return SchedulerWakeError::Success;
     }
 
+    Synchronization::SynchronizationError Scheduler::CancelWait(Thread& thread) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!IsLocal() || thread.m_Scheduler != this || thread.m_WaitQueue == nullptr)
+            return Synchronization::SynchronizationError::InvalidState;
+        return thread.m_WaitQueue->Cancel(*this, thread);
+    }
+
     [[noreturn]] void Scheduler::TerminateCurrent() noexcept {
         if (!IsLocal() || Architecture::AMD64::InterruptsEnabled())
             Diagnostics::Fatal("Scheduler", "termination requires local scheduler and interrupts disabled");

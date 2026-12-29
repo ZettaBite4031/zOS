@@ -106,6 +106,8 @@ namespace Zos::User::Runtime {
         const Uint64 result = Invoke1(ABI::NativeSystemCall::WaitForObject, handle.Value());
         if (result == static_cast<Uint64>(ABI::WaitStatus::Satisfied)) return ABI::WaitStatus::Satisfied;
         if (result == static_cast<Uint64>(ABI::WaitStatus::Abandoned)) return ABI::WaitStatus::Abandoned;
+        if (result == static_cast<Uint64>(ABI::WaitStatus::Cancelled)) return ABI::WaitStatus::Cancelled;
+        if (result == static_cast<Uint64>(ABI::WaitStatus::Closed)) return ABI::WaitStatus::Closed;
         return ABI::WaitStatus::Failed;
     }
 
@@ -139,12 +141,31 @@ namespace Zos::User::Runtime {
         return Invoke1(ABI::NativeSystemCall::UnmapView, reinterpret_cast<Uint64>(base)) == 0;
     }
 
+    namespace {
+        ABI::IpcStatus DecodeIpcStatus(Uint64 result) noexcept {
+            switch (static_cast<ABI::IpcStatus>(result)) {
+            case ABI::IpcStatus::Success: return ABI::IpcStatus::Success;
+            case ABI::IpcStatus::Cancelled: return ABI::IpcStatus::Cancelled;
+            case ABI::IpcStatus::Closed: return ABI::IpcStatus::Closed;
+            default: return ABI::IpcStatus::Failed;
+            }
+        }
+    }
+
+    ABI::IpcStatus SendMessageStatus(Handle port, unsigned long long type, unsigned long long data0, unsigned long long data1, unsigned long long data2, unsigned long long data3) noexcept {
+        return DecodeIpcStatus(Invoke6(ABI::NativeSystemCall::SendMessage, port.Value(), type, data0, data1, data2, data3));
+    }
+
+    ABI::IpcStatus ReceiveMessageStatus(Handle port, ABI::IpcMessage& message) noexcept {
+        return DecodeIpcStatus(Invoke2(ABI::NativeSystemCall::ReceiveMessage, port.Value(), reinterpret_cast<Uint64>(&message)));
+    }
+
     bool SendMessage(Handle port, unsigned long long type, unsigned long long data0, unsigned long long data1, unsigned long long data2, unsigned long long data3) noexcept {
-        return Invoke6(ABI::NativeSystemCall::SendMessage, port.Value(), type, data0, data1, data2, data3) == 0;
+        return SendMessageStatus(port, type, data0, data1, data2, data3) == ABI::IpcStatus::Success;
     }
 
     bool ReceiveMessage(Handle port, ABI::IpcMessage& message) noexcept {
-        return Invoke2(ABI::NativeSystemCall::ReceiveMessage, port.Value(), reinterpret_cast<Uint64>(&message)) == 0;
+        return ReceiveMessageStatus(port, message) == ABI::IpcStatus::Success;
     }
 
     bool QueryProcessSecurity(ABI::SecuritySnapshot& snapshot) noexcept {

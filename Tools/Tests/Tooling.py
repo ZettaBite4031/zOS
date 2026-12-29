@@ -111,6 +111,7 @@ class SmokeVerdictTests(unittest.TestCase):
             for missing in (
                 "[zOS/Object] Owner release, closing, and final destruction verified.",
                 "[zOS/Object] Mutex ownership and armed timer references drained.",
+                "[zOS/Sync] Timer cancellation and close drained blocked operations.",
                 "[zOS/Section] Final release returned physical pages and heap metadata.",
                 "[zOS/Scheduler] Dedicated idle context initialized.",
                 "[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.",

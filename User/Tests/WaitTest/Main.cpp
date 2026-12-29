@@ -69,6 +69,15 @@ int main() noexcept {
         g_State.Abandoned = 1;
         break;
 
+    case Contract::Role::CancelledWaiter:
+        g_State.WaitResult = static_cast<Contract::Uint64>(WaitForObjectStatus(primary));
+        if (g_State.WaitResult != static_cast<Contract::Uint64>(Zos::ABI::WaitStatus::Cancelled)) return 25;
+        break;
+    case Contract::Role::ClosedWaiter:
+        g_State.WaitResult = static_cast<Contract::Uint64>(WaitForObjectStatus(primary));
+        if (g_State.WaitResult != static_cast<Contract::Uint64>(Zos::ABI::WaitStatus::Closed) ||
+            WaitForObjectStatus(primary) != Zos::ABI::WaitStatus::Closed) return 26;
+        break;
     default: return 20;
     }
 

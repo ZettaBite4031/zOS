@@ -30,6 +30,10 @@ namespace Zos::Kernel::Synchronization {
 
         [[nodiscard]] SynchronizationError Reset() noexcept;
 
+        // Operational close is irreversible, independently of owner-reference release.
+        [[nodiscard]] SynchronizationError Close(Scheduling::Scheduler& scheduler) noexcept;
+        [[nodiscard]] bool IsClosed() const noexcept { return m_Closed; }
+
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] bool IsSignaled() const noexcept { return m_Signaled; }
         [[nodiscard]] EventResetMode ResetMode() const noexcept { return m_Mode; }
@@ -41,6 +45,7 @@ namespace Zos::Kernel::Synchronization {
         WaitQueue m_Waiters{};
         EventResetMode m_Mode{ EventResetMode::Manual };
         bool m_Signaled{};
+        bool m_Closed{};
         bool m_Initialized{};
     };
 }

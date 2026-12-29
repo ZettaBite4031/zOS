@@ -18,6 +18,7 @@ namespace Zos::Kernel::Synchronization {
      *
      * Arm() clears the signaled state and publishes a deadline. Expiration
      * leaves the object signaled until it is armed again or cancelled.
+     * Cancellation completes current waiters; closing is irreversible.
      */
     class Timer final : public Objects::Object {
     public:
@@ -34,7 +35,11 @@ namespace Zos::Kernel::Synchronization {
 
         [[nodiscard]] SynchronizationError Arm(const Time::MonotonicClock& clock, Uint64 duration_nanoseconds) noexcept;
 
-        [[nodiscard]] SynchronizationError Cancel() noexcept;
+        [[nodiscard]] SynchronizationError Cancel(Scheduling::Scheduler& scheduler) noexcept;
+
+        // Operational close is irreversible, independently of owner-reference release.
+        [[nodiscard]] SynchronizationError Close(Scheduling::Scheduler& scheduler) noexcept;
+        [[nodiscard]] bool IsClosed() const noexcept { return m_Closed; }
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] bool IsArmed() const noexcept { return m_Armed; }
@@ -57,6 +62,7 @@ namespace Zos::Kernel::Synchronization {
 
         bool m_Armed{};
         bool m_Signaled{};
+        bool m_Closed{};
         bool m_Initialized{};
 
         static Timer* s_ArmedHead;

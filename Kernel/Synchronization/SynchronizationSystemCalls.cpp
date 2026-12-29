@@ -32,7 +32,12 @@ namespace Zos::Kernel::Synchronization::SystemCalls {
         case Objects::ObjectType::Timer: error = static_cast<Timer&>(*object).Wait(context.CurrentScheduler); break;
         default: return ABI::InvalidSystemCallResult;
         }
-        return error == SynchronizationError::Abandoned ? static_cast<Uint64>(ABI::WaitStatus::Abandoned) : Result(error);
+        switch (error) {
+        case SynchronizationError::Abandoned: return static_cast<Uint64>(ABI::WaitStatus::Abandoned);
+        case SynchronizationError::Cancelled: return static_cast<Uint64>(ABI::WaitStatus::Cancelled);
+        case SynchronizationError::Closed: return static_cast<Uint64>(ABI::WaitStatus::Closed);
+        default: return Result(error);
+        }
     }
 
     Uint64 SignalEvent(::Zos::Kernel::SystemCalls::Context& context, Uint64 raw_handle) noexcept {

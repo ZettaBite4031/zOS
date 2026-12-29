@@ -7,6 +7,8 @@ namespace Zos::ABI {
     enum class WaitStatus : SystemCallNumber {
         Satisfied = 0,
         Abandoned = 1,
+        Cancelled = 2,
+        Closed = 3,
         Failed = InvalidSystemCallResult,
     };
 }

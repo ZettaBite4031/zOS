@@ -13,6 +13,7 @@
 #include <Kernel/Synchronization/Timer.hpp>
 
 #include <User/Tests/WaitTest/Contract.hpp>
+#include <ABI/Synchronization.hpp>
 
 namespace Zos::Kernel::Tests::Integration::WaitableObjects {
     namespace {
@@ -56,6 +57,8 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
             Processes::UserProcessInstance MutexOwner{};
             Processes::UserProcessInstance MutexWaiter{};
             Processes::UserProcessInstance TimerWaiter{};
+            Processes::UserProcessInstance CancelledWaiter{}, ClosedWaiter{};
+            Synchronization::Event ClosingEvent{};
 
             Synchronization::Event Event{};
             Synchronization::Semaphore Semaphore{};
@@ -355,6 +358,35 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
             Diagnostics::Write(fault ? "[zOS/Mutex] Faulting owner wakes waiters as abandoned.\n" : "[zOS/Mutex] Exiting owner wakes waiters as abandoned.\n");
         }
 
+        void VerifyCancellation(KernelRuntime& runtime) noexcept {
+            using Error = Synchronization::SynchronizationError;
+            auto& scheduler = runtime.Scheduling.BootstrapScheduler;
+            auto& event = g_Fixture.ClosingEvent;
+            auto& cancelled = g_Fixture.CancelledWaiter;
+            auto& closed = g_Fixture.ClosedWaiter;
+            if (event.Initialize(Synchronization::EventResetMode::Manual) != Error::Success)
+                Diagnostics::Fatal("Sync", "closure event initialization failed");
+            PrepareProcess(runtime, cancelled, 0x1210, 0x1210, Contract::Role::CancelledWaiter, event, Synchronization::WaitRight);
+            PrepareProcess(runtime, closed, 0x1211, 0x1211, Contract::Role::ClosedWaiter, event, Synchronization::WaitRight);
+            StartProcess(runtime, cancelled);
+            WaitUntilBlocked(runtime, cancelled, *TestState(cancelled));
+            StartProcess(runtime, closed);
+            WaitUntilBlocked(runtime, closed, *TestState(closed));
+            if (event.WaiterCount() != 2 || scheduler.CancelWait(cancelled.MainThread()) != Error::Success ||
+                scheduler.CancelWait(cancelled.MainThread()) != Error::InvalidState ||
+                event.WaiterCount() != 1 || event.Close(scheduler) != Error::Success || !event.ReleaseOwner())
+                Diagnostics::Fatal("Sync", "wait cancellation or close failed");
+            WaitForTermination(runtime, cancelled, &closed);
+            VerifyExited(cancelled, *TestState(cancelled), 0x1210, false, false);
+            VerifyExited(closed, *TestState(closed), 0x1211, false, false);
+            if (TestState(cancelled)->WaitResult != static_cast<Uint64>(ABI::WaitStatus::Cancelled) ||
+                TestState(closed)->WaitResult != static_cast<Uint64>(ABI::WaitStatus::Closed) ||
+                event.LifecycleState() != Objects::ObjectState::Destroyed || event.ReferenceCount() != 0 ||
+                !cancelled.Reclaim() || !closed.Reclaim())
+                Diagnostics::Fatal("Sync", "wait result or final reference drain failed");
+            Diagnostics::Write("[zOS/Sync] Native wait cancellation and closure verified.\n");
+        }
+
         void VerifyTimer(KernelRuntime& runtime) noexcept {
             if (g_Fixture.Timer.Initialize() != Synchronization::SynchronizationError::Success)
                 Diagnostics::Fatal("Timer", "failed to initialize integration timer");
@@ -400,6 +432,7 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
         VerifyAbandonment(runtime, true);
 
         VerifyTimer(runtime);
+        VerifyCancellation(runtime);
         Diagnostics::Write("[zOS/Timer] Waitable timer expiration verified.\n");
 
         if (runtime.Scheduling.BootstrapScheduler.BlockedCount() != blocked_baseline)

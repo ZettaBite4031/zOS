@@ -26,6 +26,8 @@ namespace Zos::Kernel::IPC {
         QueueFull,
         SchedulerFailure,
         QueueCorrupted,
+        Closed,
+        Cancelled,
     };
 
     class Port final : public Objects::Object {
@@ -47,6 +49,11 @@ namespace Zos::Kernel::IPC {
         [[nodiscard]] PortError Receive(Scheduling::Scheduler& scheduler, ABI::IpcMessage& output) noexcept;
         [[nodiscard]] PortError TryReceive(ABI::IpcMessage& output) noexcept;
 
+        // Abortive endpoint close: discard the queue and wake all receivers.
+        // Closing is independent from releasing the owner's reference.
+        [[nodiscard]] PortError Close(Scheduling::Scheduler& scheduler) noexcept;
+        [[nodiscard]] bool IsClosed() const noexcept { return m_Closed; }
+
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] Uint64 MessageCount() const noexcept { return m_Count; }
         [[nodiscard]] Uint64 ReceiverCount() const noexcept { return m_Receivers.Count(); }
@@ -66,6 +73,7 @@ namespace Zos::Kernel::IPC {
         Uint64 m_Tail{};
         Uint64 m_Count{};
 
+        bool m_Closed{};
         bool m_Initialized{};
     };
 }

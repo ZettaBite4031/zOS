@@ -30,6 +30,7 @@ namespace Zos::Kernel::Synchronization {
         if (!m_Initialized) return SynchronizationError::NotInitialized;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (m_Closed) return SynchronizationError::Closed;
         Objects::ObjectReference<Objects::Object> operation{};
         if (!Pin(operation)) return SynchronizationError::InvalidState;
 
@@ -46,6 +47,7 @@ namespace Zos::Kernel::Synchronization {
         if (count == 0) return SynchronizationError::InvalidState;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (m_Closed) return SynchronizationError::Closed;
 
         const Uint64 waiter_count = m_Waiters.Count();
         const Uint64 available_count = m_MaximumCount - m_Count;
@@ -67,10 +69,24 @@ namespace Zos::Kernel::Synchronization {
         return SynchronizationError::Success;
     }
 
+    SynchronizationError Semaphore::Close(Scheduling::Scheduler& scheduler) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!m_Initialized) return SynchronizationError::NotInitialized;
+        if (!scheduler.IsLocal()) return SynchronizationError::InvalidDependency;
+        if (m_Closed) return SynchronizationError::Success;
+        Uint64 woken{};
+        if (m_Waiters.WakeAll(scheduler, woken, SynchronizationError::Closed) != SynchronizationError::Success)
+            Diagnostics::Fatal("Semaphore", "could not close wait queue");
+        m_Closed = true;
+        m_Count = 0;
+        return SynchronizationError::Success;
+    }
+
     bool Semaphore::Validate() const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
         if (!m_Initialized || !IsObjectInitialized() || Type() != ObjectKind ||
             m_MaximumCount == 0 || m_Count > m_MaximumCount) return false;
-        if (!m_Waiters.IsEmpty() && !m_Waiters.Validate()) return false;
+        if (!m_Waiters.Validate() || (m_Closed && (m_Count != 0 || !m_Waiters.IsEmpty()))) return false;
         return true;
     }
 }

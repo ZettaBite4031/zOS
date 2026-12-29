@@ -18,6 +18,9 @@ REQUIRED = (
     "[zOS/City] First City verified.",
     "[zOS/Object] Kernel object and handle model verified.",
     "[zOS/Sync] Waitable synchronization model verified.",
+    "[zOS/Sync] Native wait cancellation and closure verified.",
+    "[zOS/Service] Failed peer released blocked client and IPC endpoints.",
+    "[zOS/Service] Cooperative shutdown and terminal reclamation verified.",
     "[zOS/Section] Shared sections and mapped memory verified.",
     "[zOS/Section] Final view and handle release reclaimed backing.",
     "[zOS/IPC] Native IPC model verified.",
@@ -41,6 +44,7 @@ REQUIRED = (
     "[zOS/IOMMU] VT-d translation active; two isolated EDU requesters.",
     "[zOS/Object] Owner release, closing, and final destruction verified.",
     "[zOS/Object] Mutex ownership and armed timer references drained.",
+    "[zOS/Sync] Timer cancellation and close drained blocked operations.",
     "[zOS/Section] Final release returned physical pages and heap metadata.",
     "[zOS/Scheduler] Dedicated idle context initialized.",
     "[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.",
@@ -60,6 +64,7 @@ CORE_REQUIRED = (
     "[zOS/IOMMU] DMAR absent; untranslated fixture DMA only.",
     "[zOS/Object] Owner release, closing, and final destruction verified.",
     "[zOS/Object] Mutex ownership and armed timer references drained.",
+    "[zOS/Sync] Timer cancellation and close drained blocked operations.",
     "[zOS/Section] Final release returned physical pages and heap metadata.",
     "[zOS/Scheduler] Dedicated idle context initialized.",
     "[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.",
@@ -94,7 +99,12 @@ class BootMonitor:
         self.forbidden = {TRANSLATED, STEP31C} if not boot.iommu or boot.profile == "Core" else {UNTRANSLATED}
         if boot.profile == "Core":
             self.forbidden.add("[zOS/Section] Final view and handle release reclaimed backing.")
-            self.forbidden.add("[zOS/Process] Repeated native process and ZDL reclamation verified.")
+            self.forbidden.update((
+                "[zOS/Process] Repeated native process and ZDL reclamation verified.",
+                "[zOS/Sync] Native wait cancellation and closure verified.",
+                "[zOS/Service] Failed peer released blocked client and IPC endpoints.",
+                "[zOS/Service] Cooperative shutdown and terminal reclamation verified.",
+            ))
             self.forbidden.update(marker for marker in REQUIRED if marker.startswith(("[zOS/Step30]", "[zOS/Step31", "[zOS/Step32]")))
         else:
             self.forbidden.update((CORE_ONLY, "[zOS/Drivers] Core profile: no boot drivers selected.",

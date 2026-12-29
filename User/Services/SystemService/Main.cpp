@@ -24,21 +24,24 @@ int main() noexcept {
     if (!SendMessage(supervisor, Zos::ABI::ServiceReadyMessage, g_Bootstrap.Service))
         return 11;
 
-    if ((g_Bootstrap.StartupData & Zos::User::SystemService::FailureProbe) != 0) {
-        const unsigned long long address{ 0 };
-        const unsigned long long value{ 0x5352564641494C32ULL };
-        __asm__ volatile("movq %0, (%1)" : : "r"(value), "r"(address) : "memory");
-        return 12;
-    }
-
     for (;;) {
         Zos::ABI::IpcMessage request{};
-        if (!ReceiveMessage(request_port, request)) return 13;
+        const auto received = ReceiveMessageStatus(request_port, request);
+        if (received == Zos::ABI::IpcStatus::Closed) return 0;
+        if (received != Zos::ABI::IpcStatus::Success) return 13;
         if (request.Type != Zos::User::SystemService::ProbeRequest)
             continue;
 
+        if ((g_Bootstrap.StartupData & Zos::User::SystemService::FailureProbe) != 0) {
+            const unsigned long long address{ 0 };
+            const unsigned long long value{ 0x5352564641494C32ULL };
+            __asm__ volatile("movq %0, (%1)" : : "r"(value), "r"(address) : "memory");
+            return 12;
+        }
+
         const unsigned long long transformed = request.Data[0] ^ Zos::User::SystemService::TransformMask;
-        if (!SendMessage(reply_port, Zos::User::SystemService::ProbeReply, transformed, request.SenderProcessId, g_Bootstrap.Service, request.Data[1]))
-            return 14;
+        const auto sent = SendMessageStatus(reply_port, Zos::User::SystemService::ProbeReply, transformed, request.SenderProcessId, g_Bootstrap.Service, request.Data[1]);
+        if (sent == Zos::ABI::IpcStatus::Closed) return 0;
+        if (sent != Zos::ABI::IpcStatus::Success) return 14;
     }
 }

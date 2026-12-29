@@ -29,8 +29,19 @@ int main() noexcept {
         return 11;
 
     Zos::ABI::IpcMessage reply{};
-    if (!ReceiveMessage(reply_port, reply))
-        return 12;
+    if (g_State.ExpectClosure != 0) {
+        reply.Type = Contract::ProbeTag;
+        if (ReceiveMessageStatus(reply_port, reply) != Zos::ABI::IpcStatus::Closed ||
+            reply.Type != Contract::ProbeTag ||
+            SendMessageStatus(request_port, Zos::User::SystemService::ProbeRequest) != Zos::ABI::IpcStatus::Closed ||
+            ReceiveMessageStatus(reply_port, reply) != Zos::ABI::IpcStatus::Closed)
+            return 15;
+        g_State.ClosureObserved = 1;
+        g_State.Completed = 1;
+        g_State.Marker = Contract::CompletionMarker;
+        return Contract::TestExitStatus;
+    }
+    if (!ReceiveMessage(reply_port, reply)) return 12;
 
     g_State.ReplySenderProcessId = reply.SenderProcessId;
     g_State.Result = reply.Data[0];

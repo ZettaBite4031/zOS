@@ -31,6 +31,8 @@ namespace Zos::User::WaitTest {
         MutexExitOwner = 8,
         MutexFaultOwner = 9,
         AbandonedWaiter = 10,
+        CancelledWaiter = 11,
+        ClosedWaiter = 12,
     };
 
     struct State final {
@@ -46,7 +48,8 @@ namespace Zos::User::WaitTest {
         Uint64 Completed{};
         Uint64 Marker{};
         Uint64 Abandoned{};
+        Uint64 WaitResult{};
     };
 
-    static_assert(sizeof(State) == 11 * sizeof(Uint64));
+    static_assert(sizeof(State) == 12 * sizeof(Uint64));
 }

@@ -1,9 +1,18 @@
 #pragma once
 
 #include <ABI/Security.hpp>
+#include <ABI/SystemCalls.hpp>
 
 namespace Zos::ABI {
     using IpcValue = unsigned long long;
+
+    // Non-success never transfers a message. Existing bool wrappers remain false.
+    enum class IpcStatus : SystemCallNumber {
+        Success = 0,
+        Closed = 1,
+        Cancelled = 2,
+        Failed = InvalidSystemCallResult,
+    };
 
     struct IpcMessage final {
         IpcValue SenderProcessId{};

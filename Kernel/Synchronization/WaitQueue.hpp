@@ -20,6 +20,8 @@ namespace Zos::Kernel::Synchronization {
         SchedulerFailure,
         QueueCorrupted,
         Abandoned,
+        Cancelled,
+        Closed,
     };
 
     /*
@@ -40,7 +42,10 @@ namespace Zos::Kernel::Synchronization {
 
         [[nodiscard]] SynchronizationError WakeOne(Scheduling::Scheduler& scheduler, Scheduling::Thread*& woken) noexcept;
 
-        [[nodiscard]] SynchronizationError WakeAll(Scheduling::Scheduler& scheduler, Uint64& woken_count) noexcept;
+        [[nodiscard]] SynchronizationError WakeAll(Scheduling::Scheduler& scheduler, Uint64& woken_count, SynchronizationError completion = SynchronizationError::Success) noexcept;
+
+        // Cancels exactly one still-queued operation; a committed wake cannot be revoked.
+        [[nodiscard]] SynchronizationError Cancel(Scheduling::Scheduler& scheduler, Scheduling::Thread& thread) noexcept;
 
         [[nodiscard]] bool IsEmpty() const noexcept { return m_Count == 0; }
         [[nodiscard]] Uint64 Count() const noexcept { return m_Count; }
@@ -50,11 +55,10 @@ namespace Zos::Kernel::Synchronization {
     private:
         [[nodiscard]] bool Enqueue(Scheduling::Thread& thread) noexcept;
 
-        [[nodiscard]] Scheduling::Thread* Dequeue() noexcept;
+        [[nodiscard]] SynchronizationError CompleteLocked(Scheduling::Scheduler& scheduler,
+            Scheduling::Thread& thread, SynchronizationError completion) noexcept;
 
-        void RestoreFront(Scheduling::Thread& thread) noexcept;
-
-        [[nodiscard]] SynchronizationError WakeOneLocked(Scheduling::Scheduler& scheduler, Scheduling::Thread*& woken) noexcept;
+        [[nodiscard]] SynchronizationError WakeOneLocked(Scheduling::Scheduler& scheduler, Scheduling::Thread*& woken, SynchronizationError completion) noexcept;
 
         Scheduling::Thread* m_Head{};
         Scheduling::Thread* m_Tail{};

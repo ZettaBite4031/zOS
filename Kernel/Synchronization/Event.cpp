@@ -25,6 +25,7 @@ namespace Zos::Kernel::Synchronization {
         if (!m_Initialized) return SynchronizationError::NotInitialized;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (m_Closed) return SynchronizationError::Closed;
         Objects::ObjectReference<Objects::Object> operation{};
         if (!Pin(operation)) return SynchronizationError::InvalidState;
 
@@ -40,6 +41,7 @@ namespace Zos::Kernel::Synchronization {
         if (!m_Initialized) return SynchronizationError::NotInitialized;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (m_Closed) return SynchronizationError::Closed;
 
         if (m_Mode == EventResetMode::Manual) {
             m_Signaled = true;
@@ -59,13 +61,28 @@ namespace Zos::Kernel::Synchronization {
     SynchronizationError Event::Reset() noexcept {
         if (!m_Initialized) return SynchronizationError::NotInitialized;
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (m_Closed) return SynchronizationError::Closed;
+        m_Signaled = false;
+        return SynchronizationError::Success;
+    }
+
+    SynchronizationError Event::Close(Scheduling::Scheduler& scheduler) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!m_Initialized) return SynchronizationError::NotInitialized;
+        if (!scheduler.IsLocal()) return SynchronizationError::InvalidDependency;
+        if (m_Closed) return SynchronizationError::Success;
+        Uint64 woken{};
+        if (m_Waiters.WakeAll(scheduler, woken, SynchronizationError::Closed) != SynchronizationError::Success)
+            Diagnostics::Fatal("Event", "could not close wait queue");
+        m_Closed = true;
         m_Signaled = false;
         return SynchronizationError::Success;
     }
 
     bool Event::Validate() const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
         if (!m_Initialized || !IsObjectInitialized() || Type() != ObjectKind) return false;
-        if (!m_Waiters.IsEmpty() && !m_Waiters.Validate()) return false;
+        if (!m_Waiters.Validate() || (m_Closed && (m_Signaled || !m_Waiters.IsEmpty()))) return false;
         return true;
     }
 }

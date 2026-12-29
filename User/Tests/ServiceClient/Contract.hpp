@@ -29,7 +29,9 @@ namespace Zos::User::ServiceClient {
 
         Uint64 Completed{};
         Uint64 Marker{};
+        Uint64 ExpectClosure{};
+        Uint64 ClosureObserved{};
     };
 
-    static_assert(sizeof(State) == 10 * sizeof(Uint64));
+    static_assert(sizeof(State) == 12 * sizeof(Uint64));
 }

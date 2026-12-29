@@ -29,6 +29,9 @@ namespace Zos::Kernel::Services {
         Starting,
         Running,
         Failed,
+        Stopping,
+        Stopped,
+        Preparing,
     };
 
     enum class ServiceFailureKind : Uint32 {
@@ -143,9 +146,12 @@ namespace Zos::Kernel::Services {
         [[nodiscard]] ServiceManagerError StartAutomatic(const Processes::Process& authority, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses,
             Architecture::AMD64::PageMap& kernel_page_map, Scheduling::Scheduler& scheduler) noexcept;
 
-        [[nodiscard]] ServiceManagerError Poll() noexcept;
-        // Call after observers have finished inspecting failed service memory.
-        void ReclaimFailed() noexcept;
+        // Cooperative stop: revoke operational endpoints, never kill a suspended stack.
+        [[nodiscard]] ServiceManagerError RequestShutdown(const Processes::Process& authority,
+            ABI::ServiceId id, Scheduling::Scheduler& scheduler) noexcept;
+        [[nodiscard]] ServiceManagerError Poll(Scheduling::Scheduler& scheduler) noexcept;
+        // Call once observers have finished inspecting terminal service memory.
+        void ReclaimTerminated() noexcept;
 
         [[nodiscard]] ServiceManagerError GrantClientAccess(const Processes::Process& authority, ABI::ServiceId id, Processes::Process& client, Objects::Handle& request, Objects::Handle& reply) noexcept;
 
@@ -167,8 +173,9 @@ namespace Zos::Kernel::Services {
 
         [[nodiscard]] ServiceManagerError ProcessSupervisorMessage(const ABI::IpcMessage& message) noexcept;
 
-        void RecordStartupFailure(ServiceRecord& record) noexcept;
-        void RecordProcessFailure(ServiceRecord& record) noexcept;
+        static void CloseEndpoints(ServiceRecord& record, Scheduling::Scheduler& scheduler) noexcept;
+        void RecordStartupFailure(ServiceRecord& record, Scheduling::Scheduler& scheduler) noexcept;
+        void RecordProcessFailure(ServiceRecord& record, Scheduling::Scheduler& scheduler) noexcept;
 
         ServiceRecord m_Records[Capacity]{};
 

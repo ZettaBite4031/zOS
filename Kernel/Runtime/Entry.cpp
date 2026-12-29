@@ -17,11 +17,11 @@ namespace Zos::Kernel::Runtime {
             if (!Architecture::AMD64::InterruptsEnabled() || state.Scheduler->CurrentThread() != &state.Worker)
                 Diagnostics::Fatal("Runtime", "service supervision executed outside its worker");
 
-            const auto error = state.Services->Poll();
+            const auto error = state.Services->Poll(*state.Scheduler);
             if (error != Services::ServiceManagerError::Success)
                 Diagnostics::Fatal("Service", Services::ServiceManager::Describe(error));
 
-            state.Services->ReclaimFailed();
+            state.Services->ReclaimTerminated();
             ++state.PollCount;
             if (!state.Entered && state.Work.WakeCount() >= 2 &&
                 state.Scheduler->IdleDispatchCount() > state.IdleBaseline) {

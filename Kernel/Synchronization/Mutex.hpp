@@ -25,6 +25,10 @@ namespace Zos::Kernel::Synchronization {
 
         [[nodiscard]] SynchronizationError Release(Scheduling::Scheduler& scheduler) noexcept;
 
+        // Operational close is irreversible, independently of owner-reference release.
+        [[nodiscard]] SynchronizationError Close(Scheduling::Scheduler& scheduler) noexcept;
+        [[nodiscard]] bool IsClosed() const noexcept { return m_Closed; }
+
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] const Scheduling::Thread* Owner() const noexcept { return m_Owner; }
         [[nodiscard]] Uint64 WaiterCount() const noexcept { return m_Waiters.Count(); }
@@ -44,6 +48,7 @@ namespace Zos::Kernel::Synchronization {
         Mutex* m_OwnerPrevious{};
         Mutex* m_OwnerNext{};
         bool m_Abandoned{};
+        bool m_Closed{};
         bool m_Initialized{};
     };
 }

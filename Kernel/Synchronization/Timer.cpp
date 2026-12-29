@@ -27,6 +27,7 @@ namespace Zos::Kernel::Synchronization {
         if (!m_Initialized) return SynchronizationError::NotInitialized;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (m_Closed) return SynchronizationError::Closed;
         Objects::ObjectReference<Objects::Object> operation{};
         if (!Pin(operation)) return SynchronizationError::InvalidState;
 
@@ -41,6 +42,7 @@ namespace Zos::Kernel::Synchronization {
             return SynchronizationError::InvalidDependency;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (m_Closed) return SynchronizationError::Closed;
 
         const Uint64 now = clock.Nanoseconds();
         if (duration_nanoseconds > MaximumValue - now)
@@ -61,11 +63,16 @@ namespace Zos::Kernel::Synchronization {
         return SynchronizationError::Success;
     }
 
-    SynchronizationError Timer::Cancel() noexcept {
+    SynchronizationError Timer::Cancel(Scheduling::Scheduler& scheduler) noexcept {
         if (!m_Initialized) return SynchronizationError::NotInitialized;
 
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (m_Closed) return SynchronizationError::Closed;
 
+        if (!scheduler.IsLocal()) return SynchronizationError::InvalidDependency;
+        Uint64 woken{};
+        if (m_Waiters.WakeAll(scheduler, woken, SynchronizationError::Cancelled) != SynchronizationError::Success)
+            Diagnostics::Fatal("Timer", "could not cancel timer waiters");
         const bool was_armed = m_Armed;
         if (was_armed && !RemoveFromArmedList())
             return SynchronizationError::QueueCorrupted;
@@ -131,9 +138,30 @@ namespace Zos::Kernel::Synchronization {
         }
     }
 
+    SynchronizationError Timer::Close(Scheduling::Scheduler& scheduler) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!m_Initialized) return SynchronizationError::NotInitialized;
+        if (!scheduler.IsLocal()) return SynchronizationError::InvalidDependency;
+        if (m_Closed) return SynchronizationError::Success;
+        Uint64 woken{};
+        if (m_Waiters.WakeAll(scheduler, woken, SynchronizationError::Closed) != SynchronizationError::Success)
+            Diagnostics::Fatal("Timer", "could not close wait queue");
+        m_Closed = true;
+        const bool was_armed = m_Armed;
+        if (was_armed && !RemoveFromArmedList())
+            Diagnostics::Fatal("Timer", "could not unlink closing timer");
+        m_Armed = m_Signaled = false;
+        m_DeadlineNanoseconds = 0;
+        m_ArmedNext = nullptr;
+        if (was_armed) DropReference();
+        return SynchronizationError::Success;
+    }
+
     bool Timer::Validate() const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
         if (!m_Initialized || !IsObjectInitialized() || Type() != ObjectKind)
             return false;
+        if (m_Closed && (m_Armed || m_Signaled)) return false;
         if (m_Armed && (m_DeadlineNanoseconds == 0 || m_Signaled))
             return false;
         if (!m_Armed && m_ArmedNext != nullptr)

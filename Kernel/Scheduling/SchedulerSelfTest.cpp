@@ -21,6 +21,65 @@ namespace Zos::Kernel::Scheduling::SelfTest {
         constinit Thread g_WorkerThread{};
         constinit Synchronization::Timer g_IdleWakeTimer{};
 
+        constinit Thread g_ClosureWorker{};
+        constinit Synchronization::Timer g_ClosureTimer{};
+        volatile bool g_CancellationObserved{};
+
+        [[noreturn]] void ClosureWorkerEntry(void* context) noexcept {
+            auto& runtime = *static_cast<KernelRuntime*>(context);
+            auto& scheduler = runtime.Scheduling.BootstrapScheduler;
+            using Error = Synchronization::SynchronizationError;
+            if (g_ClosureTimer.Wait(scheduler) != Error::Cancelled)
+                Diagnostics::Fatal("Timer", "cancelled wait returned the wrong completion");
+            g_CancellationObserved = true;
+            if (g_ClosureTimer.Wait(scheduler) != Error::Closed)
+                Diagnostics::Fatal("Timer", "closed wait returned the wrong completion");
+            ScopedInterruptDisable guard{};
+            scheduler.TerminateCurrent();
+        }
+
+        void VerifyClosure(KernelRuntime& runtime) noexcept {
+            using Error = Synchronization::SynchronizationError;
+            auto& scheduler = runtime.Scheduling.BootstrapScheduler;
+            const Uint64 blocked_before = scheduler.BlockedCount();
+            if (g_ClosureTimer.Initialize() != Error::Success ||
+                g_ClosureTimer.Arm(runtime.Time.Clock, 60'000'000'000ULL) != Error::Success ||
+                g_ClosureWorker.InitializeKernel(0x1220, runtime.Processes.KernelProcess, &ClosureWorkerEntry, &runtime,
+                    runtime.Memory.Physical, runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap, WorkerStackPages) != ThreadInitializationError::Success ||
+                scheduler.RegisterThread(g_ClosureWorker) != SchedulerRegistrationError::Success)
+                Diagnostics::Fatal("Timer", "closure worker preparation failed");
+            auto deadline = runtime.Time.Clock.Nanoseconds() + PreemptionTimeoutNanoseconds;
+            while (g_ClosureWorker.State() != ThreadState::Blocked || g_ClosureTimer.WaiterCount() != 1) {
+                if (runtime.Time.Clock.Nanoseconds() >= deadline) Diagnostics::Fatal("Timer", "cancel test did not block");
+                __asm__ volatile("pause");
+            }
+            if (g_ClosureTimer.Cancel(scheduler) != Error::Success)
+                Diagnostics::Fatal("Timer", "timer cancellation failed");
+            deadline = runtime.Time.Clock.Nanoseconds() + PreemptionTimeoutNanoseconds;
+            while (!g_CancellationObserved || g_ClosureWorker.State() != ThreadState::Blocked || g_ClosureTimer.WaiterCount() != 1) {
+                if (runtime.Time.Clock.Nanoseconds() >= deadline) Diagnostics::Fatal("Timer", "cancelled waiter did not reblock");
+                __asm__ volatile("pause");
+            }
+            {
+                ScopedInterruptDisable guard{};
+                if (g_ClosureTimer.Arm(runtime.Time.Clock, 60'000'000'000ULL) != Error::Success ||
+                    g_ClosureTimer.Close(scheduler) != Error::Success || g_ClosureTimer.IsArmed() ||
+                    g_ClosureTimer.WaiterCount() != 0 || !g_ClosureTimer.ReleaseOwner() ||
+                    g_ClosureTimer.ReferenceCount() != 1)
+                    Diagnostics::Fatal("Timer", "timer closure failed to unlink armed and wait queues");
+            }
+            deadline = runtime.Time.Clock.Nanoseconds() + PreemptionTimeoutNanoseconds;
+            while (g_ClosureWorker.State() != ThreadState::Terminated) {
+                if (runtime.Time.Clock.Nanoseconds() >= deadline) Diagnostics::Fatal("Timer", "closed waiter did not retire");
+                __asm__ volatile("pause");
+            }
+            if (g_ClosureTimer.LifecycleState() != Objects::ObjectState::Destroyed ||
+                g_ClosureTimer.ReferenceCount() != 0 || !g_ClosureWorker.ReclaimExecution() ||
+                scheduler.BlockedCount() != blocked_before || !scheduler.Validate())
+                Diagnostics::Fatal("Timer", "closed timer or thread leaked references");
+            Diagnostics::Write("[zOS/Sync] Timer cancellation and close drained blocked operations.\n");
+        }
+
         bool g_WorkerEntered{};
         bool g_WorkerStackVerified{};
         volatile Uint64 g_RoundRobinIterations{};
@@ -344,7 +403,7 @@ namespace Zos::Kernel::Scheduling::SelfTest {
             if (cancelled.Initialize() != SynchronizationError::Success ||
                 !Objects::ObjectReference<Synchronization::Timer>::Acquire(cancelled, held) ||
                 cancelled.Arm(runtime.Time.Clock, 30'000'000ULL) != SynchronizationError::Success ||
-                !cancelled.ReleaseOwner() || held->Cancel() != SynchronizationError::Success ||
+                !cancelled.ReleaseOwner() || held->Cancel(scheduler) != SynchronizationError::Success ||
                 cancelled.ReferenceCount() != 1)
                 Diagnostics::Fatal("Timer", "timer cancel did not release armed-list reference");
         }
@@ -362,6 +421,7 @@ namespace Zos::Kernel::Scheduling::SelfTest {
         Diagnostics::WriteDecimal(runtime.Scheduling.BootstrapScheduler.PreemptionCount());
         Diagnostics::Write("\n");
         if (!g_WorkerThread.ReclaimExecution()) Diagnostics::Fatal("Thread", "scheduler test worker reclamation failed");
+        VerifyClosure(runtime);
         Diagnostics::Write("[zOS/Scheduler] Preemptive round-robin verified.\n");
     }
 }

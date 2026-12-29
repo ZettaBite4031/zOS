@@ -98,11 +98,8 @@ namespace Zos::Kernel::Scheduling {
          */
         [[nodiscard]] SchedulerBlockError BlockCurrent() noexcept;
 
-        /*
-         * Moves one Blocked thread back to the Ready queue. WaitQueue removes
-         * the thread from its wait list before calling this method.
-         */
-        [[nodiscard]] SchedulerWakeError Wake(Thread& thread) noexcept;
+        // Cancellation only applies while a wait remains queued.
+        [[nodiscard]] Synchronization::SynchronizationError CancelWait(Thread& thread) noexcept;
 
 
         /*
@@ -142,6 +139,8 @@ namespace Zos::Kernel::Scheduling {
         [[nodiscard]] static const char* Describe(SchedulerWakeError error) noexcept;
 
     private:
+        friend class Synchronization::WaitQueue;
+        [[nodiscard]] SchedulerWakeError Wake(Thread& thread) noexcept;
         [[nodiscard]] bool EnqueueReady(Thread& thread) noexcept;
         [[nodiscard]] Thread* DequeueReady() noexcept;
         [[nodiscard]] bool ReadyQueueEndpointsValid() const noexcept;

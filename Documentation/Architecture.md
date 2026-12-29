@@ -50,6 +50,8 @@ User identities and services confer no implicit authority. Checked opens use the
 
 Events, semaphores, mutexes, and timers support blocking waits. Mutexes also belong to intrusive per-thread ownership lists. On normal owner exit or contained user fault, all its owned mutexes become permanently abandoned, their waiters wake without receiving ownership, and future waits report abandonment immediately. There is no recovery/reset operation yet: protected data may have been left inconsistent.
 
+IV-F separates operational closure from owner release. The local scheduler can cancel a still-queued wait; unlinking, publishing the Ready thread, and recording its single completion are one interrupt-masked transaction. A committed satisfaction is not revoked retroactively. Events and semaphores can close and discard signaled state/tokens. A closed mutex rejects new waits and wakes blocked waiters without ownership; its existing owner may still release it, or termination abandons the owner link. Timer cancel clears the deadline and completes current waiters as Cancelled; close also withdraws the armed-list reference and rejects future arms. Callers must close explicitly before releasing the owner when they need cancellation. Outstanding handles or operation pins keep storage alive through resumption. The wait ABI distinguishes Satisfied, Abandoned, Cancelled, Closed, and Failed; its bool wrapper succeeds only for Satisfied.
+
 `WaitForObjectStatus` exposes `Satisfied`, `Abandoned`, and `Failed`; the Boolean convenience wrapper is true only for `Satisfied`. This preserves existing successful callers while making owner death distinguishable.
 
 ## Native userspace and ABI
@@ -78,13 +80,15 @@ The service manager requires kernel management authority to register/start/broke
 
 The built-in `SystemService` is a deliberately public transform/probe example, not a privileged catch-all. Its example messages and failure-injection startup value live in `User/Services/SystemService/Contract.hpp`; general service bootstrap data remains in `ABI/Services.hpp`. Program-specific `StartupData` is opaque to the kernel and grants no authority.
 
-Service exit/fault becomes a retained failure record. Restart, discovery, reconnection, multi-client reply isolation, endpoint shutdown/cancellation, and completing waits when a peer dies remain future work. Existing blocked IPC callers must not assume supervision alone completes their operations.
+Port close is abortive: no additional messages are accepted, queued value messages are discarded, and blocked receivers complete as Closed. Cancelling a single receive does not consume a queued message. Send/receive expose typed Success, Closed, Cancelled, and Failed statuses; bool wrappers preserve success-only behavior. A failed receive does not copy a message into userspace. Port owner retirement is separate; a retained handle observes the closed endpoint until its last reference drains.
+
+Preparation remains unpublished until scheduler admission, so supervision cannot mistake an uninitialized record for a terminated process. Service supervision drains READY messages before observing termination, records exit/fault evidence, closes all three service endpoints, and releases their owners. A peer blocked on the reply endpoint therefore wakes even if no response can be produced. Kernel management authority can request cooperative shutdown of a running service (Running → Stopping → Stopped on clean exit, or Failed on fault/nonzero exit), or stop a registered but unstarted service. The built-in service treats closed endpoints as a clean exit. Terminal records and identities remain available; process reclamation occurs after inspection. The exclusive client binding is not silently recycled if a client exits; a live server can remain idle while awaiting work. Restart, discovery, reconnection, multi-client isolation, arbitrary process termination, and enforced shutdown deadlines for uncooperative services remain future work.
 
 ## Tests and profiles
 
 `Tests=Full` is the default in both Debug and Release. Integration cases and their private `constinit` fixtures live together under `Kernel/Tests/Integration/`; no separate `Fixtures/` directory is required. Tests retain objects that scheduler/diagnostic references may still need.
 
-`Tests=Core` omits integration translation units and historical user regression images. It retains the automatic system service and foundational boot/memory/object/scheduler verification. It is not a claim of a production kernel or a complete thread reaping design. See [Development](Development.md) for the exact acceptance matrix.
+`Tests=Core` omits integration translation units and historical user regression images. It retains the automatic system service and foundational boot/memory/object/scheduler verification. It is not a claim of a production kernel or generalized process management. See [Development](Development.md) for the exact acceptance matrix.
 
 ## Next boundaries
 

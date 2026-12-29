@@ -6,7 +6,7 @@
 namespace Zos::User::Runtime {
     [[nodiscard]] ABI::WaitStatus WaitForObjectStatus(Handle handle) noexcept;
 
-    // Compatibility convenience: abandoned and failed waits both return false.
+    // Compatibility convenience: all nonsatisfied waits return false.
     [[nodiscard]] bool WaitForObject(Handle handle) noexcept;
 
     [[nodiscard]] bool SignalEvent(Handle event) noexcept;

@@ -99,7 +99,7 @@ namespace Zos::Kernel::Scheduling {
         if (!m_Initialized || processor == nullptr || entry_stack.IsNull() || processor->CurrentThread == this ||
             m_OwningProcess == nullptr || m_Stack == nullptr || m_ReadyQueued ||
             m_ReadyNext != nullptr || m_WaitQueue != nullptr || m_WaitNext != nullptr ||
-            m_OwnedMutexHead != nullptr ||
+            m_WaitResult != Synchronization::SynchronizationError::InvalidState || m_OwnedMutexHead != nullptr ||
             (m_State != ThreadState::Terminated && !(m_State == ThreadState::Ready && m_Scheduler == nullptr)) ||
             entry_stack == m_Stack->Top()) return false;
 

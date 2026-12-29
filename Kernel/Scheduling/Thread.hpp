@@ -5,6 +5,7 @@
 #include <Kernel/Memory/KernelStack.hpp>
 #include <Kernel/Objects/Handle.hpp>
 #include <Kernel/Objects/Object.hpp>
+#include <Kernel/Synchronization/WaitQueue.hpp>
 
 namespace Zos::Kernel::Processes {
     class Process;
@@ -153,6 +154,7 @@ namespace Zos::Kernel::Scheduling {
         Thread* m_ReadyNext{};
         Thread* m_WaitNext{};
         Synchronization::WaitQueue* m_WaitQueue{};
+        Synchronization::SynchronizationError m_WaitResult{ Synchronization::SynchronizationError::InvalidState };
         Synchronization::Mutex* m_OwnedMutexHead{};
 
         Memory::VirtualAddress m_UserEntry{};

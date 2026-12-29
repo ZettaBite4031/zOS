@@ -50,7 +50,7 @@ namespace Zos::Kernel::Tests::Integration::ProcessSecurity {
         }
 
         void Poll(KernelRuntime& runtime) noexcept {
-            Require(runtime.Services.Manager.Poll() == Services::ServiceManagerError::Success, "supervision failed during security tests");
+            Require(runtime.Services.Manager.Poll(runtime.Scheduling.BootstrapScheduler) == Services::ServiceManagerError::Success, "supervision failed during security tests");
         }
 
         void VerifyEffectivePermissions(Processes::Process& process) noexcept {
@@ -399,7 +399,7 @@ namespace Zos::Kernel::Tests::Integration::ProcessSecurity {
             Require(healthy != nullptr && healthy->State() == Services::ServiceState::Running && healthy->ControlPort().MessageCount() == 0 &&
                 service->ControlPort().Id() != healthy->ControlPort().Id() && runtime.Services.Manager.PendingSupervisorMessages() == 0 && runtime.Services.Manager.Validate(), "hostile service disrupted a healthy peer");
 
-            runtime.Services.Manager.ReclaimFailed();
+            runtime.Services.Manager.ReclaimTerminated();
             Require(service->ProcessObject().AddressSpace() == nullptr && service->Failure().Valid &&
                 service->State() == Services::ServiceState::Failed && runtime.Services.Manager.Validate(),
                 "hostile service teardown lost its supervision record");

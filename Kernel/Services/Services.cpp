@@ -14,10 +14,10 @@ namespace Zos::Kernel::Services {
         inline constexpr Scheduling::ThreadId SystemServiceThreadId{ 0x1000 };
         inline constexpr Uint64 StartupTimeoutNanoseconds{ 2'000'000'000ULL };
 
-        void WaitForSystemService(ServiceManager& manager, const Time::MonotonicClock& clock) noexcept {
+        void WaitForSystemService(ServiceManager& manager, const Time::MonotonicClock& clock, Scheduling::Scheduler& scheduler) noexcept {
             const Uint64 start = clock.Nanoseconds();
             for (;;) {
-                const ServiceManagerError poll_error = manager.Poll();
+                const ServiceManagerError poll_error = manager.Poll(scheduler);
                 if (poll_error != ServiceManagerError::Success)
                     Diagnostics::Fatal("Service", ServiceManager::Describe(poll_error));
 
@@ -70,7 +70,7 @@ namespace Zos::Kernel::Services {
 
         Diagnostics::Write("[zOS/Service] Automatic service launched.\n");
 
-        WaitForSystemService(manager, time.Clock);
+        WaitForSystemService(manager, time.Clock, scheduling.BootstrapScheduler);
 
         const ServiceRecord* record = manager.Find(SystemServiceId);
         if (record == nullptr || record->State() != ServiceState::Running ||

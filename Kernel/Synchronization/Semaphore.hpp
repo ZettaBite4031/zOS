@@ -24,6 +24,10 @@ namespace Zos::Kernel::Synchronization {
 
         [[nodiscard]] SynchronizationError Release(Scheduling::Scheduler& scheduler, Uint64 count = 1) noexcept;
 
+        // Operational close is irreversible, independently of owner-reference release.
+        [[nodiscard]] SynchronizationError Close(Scheduling::Scheduler& scheduler) noexcept;
+        [[nodiscard]] bool IsClosed() const noexcept { return m_Closed; }
+
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] Uint64 Count() const noexcept { return m_Count; }
         [[nodiscard]] Uint64 MaximumCount() const noexcept { return m_MaximumCount; }
@@ -35,6 +39,7 @@ namespace Zos::Kernel::Synchronization {
         WaitQueue m_Waiters{};
         Uint64 m_Count{};
         Uint64 m_MaximumCount{};
+        bool m_Closed{};
         bool m_Initialized{};
     };
 }

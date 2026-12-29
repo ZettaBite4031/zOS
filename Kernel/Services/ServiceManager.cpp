@@ -40,6 +40,7 @@ namespace Zos::Kernel::Services {
         if (!Security::CapabilityAccess::CanManageServices(authority)) return ServiceManagerError::AccessDenied;
         if (!m_Initialized) return ServiceManagerError::NotInitialized;
         if (!DefinitionValid(definition)) return ServiceManagerError::InvalidDefinition;
+        Architecture::AMD64::ScopedInterruptDisable guard{};
         for (Uint64 i = 0; i < Capacity; i++) {
             const ServiceRecord& existing = m_Records[i];
             if (existing.m_State == ServiceState::Empty) continue;
@@ -60,6 +61,12 @@ namespace Zos::Kernel::Services {
         if (record->m_SupervisorPort.Initialize() != IPC::PortError::Success ||
             record->m_RequestPort.Initialize() != IPC::PortError::Success ||
             record->m_ReplyPort.Initialize() != IPC::PortError::Success) {
+            // No ports are published yet; unwind every initialized owner.
+            IPC::Port* ports[]{ &record->m_SupervisorPort, &record->m_RequestPort, &record->m_ReplyPort };
+            for (auto* port : ports) {
+                if (port->HasOwner() && !port->ReleaseOwner())
+                    Diagnostics::Fatal("Service", "could not unwind unpublished endpoint");
+            }
             record->m_State = ServiceState::Failed;
 
             record->m_Failure = {
@@ -95,12 +102,26 @@ namespace Zos::Kernel::Services {
         return nullptr;
     }
 
-    void ServiceManager::RecordStartupFailure(ServiceRecord& record) noexcept {
+    void ServiceManager::CloseEndpoints(ServiceRecord& record, Scheduling::Scheduler& scheduler) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        IPC::Port* ports[]{ &record.m_SupervisorPort, &record.m_RequestPort, &record.m_ReplyPort };
+        for (auto* port : ports) {
+            if (!port->IsInitialized()) continue;
+            if (port->Close(scheduler) != IPC::PortError::Success)
+                Diagnostics::Fatal("Service", "endpoint closure failed");
+            if (port->HasOwner() && !port->ReleaseOwner())
+                Diagnostics::Fatal("Service", "endpoint owner release failed");
+        }
+    }
+
+    void ServiceManager::RecordStartupFailure(ServiceRecord& record, Scheduling::Scheduler& scheduler) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
         record.m_Failure = {
             .Valid = true,
             .Kind = ServiceFailureKind::Startup,
         };
         record.m_State = ServiceState::Failed;
+        CloseEndpoints(record, scheduler);
     }
 
     ServiceManagerError ServiceManager::Start(const Processes::Process& authority, ABI::ServiceId id, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses,
@@ -112,10 +133,14 @@ namespace Zos::Kernel::Services {
         if (record == nullptr)
             return ServiceManagerError::ServiceNotFound;
 
-        if (record->m_State != ServiceState::Registered)
-            return ServiceManagerError::InvalidState;
-
-        record->m_State = ServiceState::Starting;
+        {
+            Architecture::AMD64::ScopedInterruptDisable guard{};
+            if (!scheduler.IsLocal() || record->m_State != ServiceState::Registered)
+                return ServiceManagerError::InvalidState;
+            // Until Start publishes a runnable thread, Poll must not interpret
+            // the uninitialized process's Terminated default as a real exit.
+            record->m_State = ServiceState::Preparing;
+        }
 
         const Executables::UserExecutableLoadOptions options{
             .StackBase = ServiceStackBase,
@@ -126,7 +151,7 @@ namespace Zos::Kernel::Services {
             options, KernelStackPages, physical_memory, heap, kernel_addresses, kernel_page_map, record->Id(), &authority);
 
         if (prepare_error != Processes::UserProcessLaunchError::Success) {
-            RecordStartupFailure(*record);
+            RecordStartupFailure(*record, scheduler);
             return ServiceManagerError::ProcessLaunchFailed;
         }
 
@@ -141,7 +166,7 @@ namespace Zos::Kernel::Services {
             Security::CapabilityAccess::ProvisionInitial(authority, process, record->m_ReplyPort, IPC::PortSend, reply_handle) != Objects::HandleError::Success) {
             if (record->m_Instance.IsPrepared() && !record->m_Instance.Reclaim())
                 Diagnostics::Fatal("Service", "startup rollback failed");
-            RecordStartupFailure(*record);
+            RecordStartupFailure(*record, scheduler);
             return ServiceManagerError::HandleGrantFailed;
         }
 
@@ -157,7 +182,7 @@ namespace Zos::Kernel::Services {
         if (copy_error != Memory::UserCopyError::Success) {
             if (record->m_Instance.IsPrepared() && !record->m_Instance.Reclaim())
                 Diagnostics::Fatal("Service", "startup rollback failed");
-            RecordStartupFailure(*record);
+            RecordStartupFailure(*record, scheduler);
             return ServiceManagerError::BootstrapWriteFailed;
         }
 
@@ -165,10 +190,14 @@ namespace Zos::Kernel::Services {
         if (start_error != Processes::UserProcessLaunchError::Success) {
             if (record->m_Instance.IsPrepared() && !record->m_Instance.Reclaim())
                 Diagnostics::Fatal("Service", "startup rollback failed");
-            RecordStartupFailure(*record);
+            RecordStartupFailure(*record, scheduler);
             return ServiceManagerError::ProcessLaunchFailed;
         }
 
+        {
+            Architecture::AMD64::ScopedInterruptDisable guard{};
+            record->m_State = ServiceState::Starting;
+        }
         return ServiceManagerError::Success;
     }
 
@@ -207,7 +236,27 @@ namespace Zos::Kernel::Services {
         return ServiceManagerError::Success;
     }
 
-    void ServiceManager::RecordProcessFailure(ServiceRecord& record) noexcept {
+    ServiceManagerError ServiceManager::RequestShutdown(const Processes::Process& authority,
+        ABI::ServiceId id, Scheduling::Scheduler& scheduler) noexcept {
+        if (!Security::CapabilityAccess::CanManageServices(authority)) return ServiceManagerError::AccessDenied;
+        if (!m_Initialized) return ServiceManagerError::NotInitialized;
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        auto* record = Find(id);
+        if (record == nullptr) return ServiceManagerError::ServiceNotFound;
+        if (!scheduler.IsLocal()) return ServiceManagerError::InvalidState;
+        if (record->m_State == ServiceState::Stopping || record->m_State == ServiceState::Stopped)
+            return ServiceManagerError::Success;
+        if (record->m_State == ServiceState::Registered) {
+            record->m_State = ServiceState::Stopped;
+        } else if (record->m_State == ServiceState::Running &&
+            record->m_Instance.ProcessObject().State() == Processes::ProcessState::Active) {
+            record->m_State = ServiceState::Stopping;
+        } else return ServiceManagerError::InvalidState;
+        CloseEndpoints(*record, scheduler);
+        return ServiceManagerError::Success;
+    }
+
+    void ServiceManager::RecordProcessFailure(ServiceRecord& record, Scheduling::Scheduler& scheduler) noexcept {
         const Processes::Process& process = record.m_Instance.ProcessObject();
         if (process.FaultRecord().Valid) {
             const UserFault& fault = process.FaultRecord().Fault;
@@ -233,25 +282,37 @@ namespace Zos::Kernel::Services {
         }
 
         record.m_State = ServiceState::Failed;
+        CloseEndpoints(record, scheduler);
     }
 
-    void ServiceManager::ReclaimFailed() noexcept {
+    void ServiceManager::ReclaimTerminated() noexcept {
         for (auto& record : m_Records) {
-            if (record.m_State == ServiceState::Failed && record.m_Instance.IsLaunched() &&
+            Architecture::AMD64::ScopedInterruptDisable guard{};
+            if ((record.m_State == ServiceState::Failed || record.m_State == ServiceState::Stopped) && record.m_Instance.IsLaunched() &&
                 record.m_Instance.ProcessObject().State() == Processes::ProcessState::Terminated &&
                 !record.m_Instance.Reclaim())
                 Diagnostics::Fatal("Service", "failed service reclamation failed");
         }
     }
 
-    ServiceManagerError ServiceManager::Poll() noexcept {
+    ServiceManagerError ServiceManager::Poll(Scheduling::Scheduler& scheduler) noexcept {
         if (!m_Initialized) return ServiceManagerError::NotInitialized;
+        if (!scheduler.IsLocal()) return ServiceManagerError::InvalidState;
         // Each service has its own bounded control queue. Drain its messages
         // and observe termination together, without BSP preemption between them.
         for (Uint64 slot = 0; slot < Capacity; ++slot) {
             Architecture::AMD64::ScopedInterruptDisable guard{};
             ServiceRecord& source = m_Records[slot];
-            if (source.m_State == ServiceState::Empty) continue;
+            if (source.m_State == ServiceState::Stopping) {
+                const auto& process = source.m_Instance.ProcessObject();
+                if (process.State() == Processes::ProcessState::Terminated) {
+                    if (process.ExitRecord().Valid && process.ExitRecord().Status == 0 && !process.FaultRecord().Valid)
+                        source.m_State = ServiceState::Stopped;
+                    else RecordProcessFailure(source, scheduler);
+                }
+                continue;
+            }
+            if (source.m_State != ServiceState::Starting && source.m_State != ServiceState::Running) continue;
             for (Uint64 work = 0; work < IPC::Port::Capacity; ++work) {
                 ABI::IpcMessage message{};
                 const IPC::PortError receive_error = source.m_SupervisorPort.TryReceive(message);
@@ -266,7 +327,7 @@ namespace Zos::Kernel::Services {
 
             if ((source.m_State == ServiceState::Starting || source.m_State == ServiceState::Running) &&
                 source.m_Instance.ProcessObject().State() == Processes::ProcessState::Terminated)
-                RecordProcessFailure(source);
+                RecordProcessFailure(source, scheduler);
         }
 
         return ServiceManagerError::Success;
@@ -282,11 +343,11 @@ namespace Zos::Kernel::Services {
         if (record == nullptr)
             return ServiceManagerError::ServiceNotFound;
 
-        if (record->m_State != ServiceState::Running || !client.IsInitialized() ||
-            client.State() != Processes::ProcessState::Active)
-            return ServiceManagerError::InvalidState;
-
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (record->m_State != ServiceState::Running || !client.IsInitialized() ||
+            client.State() != Processes::ProcessState::Active ||
+            record->m_Instance.ProcessObject().State() != Processes::ProcessState::Active)
+            return ServiceManagerError::InvalidState;
         if (Security::AccessCheck(client.SecurityToken(), record->m_Definition.ClientPolicy, ServiceConnect, ServiceConnect) != Security::AccessDecision::Granted ||
             !client.InitialCapabilitiesOpen()) return ServiceManagerError::AccessDenied;
         if (record->m_ClientInstanceId != 0) return ServiceManagerError::ClientAlreadyBound;
@@ -314,6 +375,7 @@ namespace Zos::Kernel::Services {
     }
 
     bool ServiceManager::Validate() const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
         if (!m_Initialized || m_RegisteredCount > Capacity)
             return false;
 
@@ -324,17 +386,31 @@ namespace Zos::Kernel::Services {
                 continue;
 
             ++count;
-            if (!DefinitionValid(record.m_Definition) || !record.m_SupervisorPort.Validate() ||
-                !record.m_RequestPort.Validate() ||
-                !record.m_ReplyPort.Validate())
-                return false;
+            if (!DefinitionValid(record.m_Definition)) return false;
+            const bool endpoints_retired = record.m_State == ServiceState::Failed ||
+                record.m_State == ServiceState::Stopping || record.m_State == ServiceState::Stopped;
+            const IPC::Port* ports[]{ &record.m_SupervisorPort, &record.m_RequestPort, &record.m_ReplyPort };
+            for (const auto* port : ports) {
+                if (!endpoints_retired) {
+                    if (!port->Validate() || port->IsClosed() || !port->HasOwner()) return false;
+                } else if (port->IsInitialized()) {
+                    if (!port->Validate() || !port->IsClosed() || port->HasOwner()) return false;
+                } else if (port->LifecycleState() != Objects::ObjectState::Destroyed &&
+                    !(record.m_State == ServiceState::Failed && record.m_Failure.Kind == ServiceFailureKind::Startup &&
+                      port->LifecycleState() == Objects::ObjectState::Uninitialized)) return false;
+            }
 
             if (record.m_State == ServiceState::Running &&
                 (!record.m_ReadyObserved || !record.m_Instance.IsLaunched() ||
                  record.m_Instance.ProcessObject().State() != Processes::ProcessState::Active))
                 return false;
 
-            if (record.m_State == ServiceState::Failed && !record.m_Failure.Valid)
+            if ((record.m_State == ServiceState::Failed) != record.m_Failure.Valid)
+                return false;
+            if (record.m_State == ServiceState::Stopping && !record.m_Instance.IsLaunched())
+                return false;
+            if (record.m_State == ServiceState::Stopped && record.m_Instance.IsLaunched() &&
+                record.m_Instance.ProcessObject().State() != Processes::ProcessState::Terminated)
                 return false;
         }
 

@@ -26,11 +26,16 @@ def main() -> int:
             executable = Path(temp) / "scheduler"
             subprocess.run([*shlex.split(args.cxx), "-std=c++23", optimization,
                 "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-fsanitize=undefined",
-                "-fno-sanitize-recover=all", "-I", str(ROOT / "Tools/Tests/Fakes"), "-I", str(ROOT),
+                "-fno-sanitize-recover=all", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", "-I", str(ROOT / "Tools/Tests/Fakes"), "-I", str(ROOT),
                 str(ROOT / "Tools/Tests/SchedulerRuntime.cpp"),
                 str(ROOT / "Kernel/Scheduling/Scheduler.cpp"),
                 str(ROOT / "Kernel/Synchronization/WaitQueue.cpp"),
-                str(ROOT / "Kernel/Runtime/DeferredWork.cpp"), "-o", str(executable)], check=True)
+                str(ROOT / "Kernel/Runtime/DeferredWork.cpp"),
+                *[str(ROOT / path) for path in (
+                    "Kernel/Objects/Object.cpp", "Kernel/Objects/ObjectRights.cpp", "Kernel/Security/Policy.cpp",
+                    "Kernel/Synchronization/Event.cpp", "Kernel/Synchronization/Semaphore.cpp",
+                    "Kernel/Synchronization/Mutex.cpp", "Kernel/Synchronization/Timer.cpp", "Kernel/IPC/Port.cpp",
+                )], "-o", str(executable)], check=True)
             print(f"{optimization}:", flush=True)
             subprocess.run([str(executable)], check=True, timeout=10)
     return 0

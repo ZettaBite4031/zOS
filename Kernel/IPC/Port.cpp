@@ -36,6 +36,7 @@ namespace Zos::Kernel::IPC {
         Architecture::AMD64::ScopedInterruptDisable guard{};
 
 
+        if (m_Closed) return PortError::Closed;
         if (m_Count >= Capacity)
             return PortError::QueueFull;
 
@@ -78,26 +79,44 @@ namespace Zos::Kernel::IPC {
         Objects::ObjectReference<Objects::Object> operation{};
         if (!Pin(operation)) return PortError::NotInitialized;
 
-        while (m_Count == 0) {
-            const Synchronization::SynchronizationError wait_error = m_Receivers.BlockCurrent(scheduler);
+        while (!m_Closed && m_Count == 0) {
+            const auto wait_error = m_Receivers.BlockCurrent(scheduler);
+            if (wait_error == Synchronization::SynchronizationError::Cancelled) return PortError::Cancelled;
+            if (wait_error == Synchronization::SynchronizationError::Closed) return PortError::Closed;
             if (wait_error != Synchronization::SynchronizationError::Success) return PortError::SchedulerFailure;
         }
-
+        if (m_Closed) return PortError::Closed;
         return DequeueLocked(output);
     }
 
     PortError Port::TryReceive(ABI::IpcMessage& output) noexcept {
         if (!m_Initialized) return PortError::NotInitialized;
         Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (m_Closed) return PortError::Closed;
         return DequeueLocked(output);
     }
 
+    PortError Port::Close(Scheduling::Scheduler& scheduler) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!m_Initialized) return PortError::NotInitialized;
+        if (!scheduler.IsLocal()) return PortError::SchedulerFailure;
+        if (m_Closed) return PortError::Success;
+        Uint64 woken{};
+        if (m_Receivers.WakeAll(scheduler, woken, Synchronization::SynchronizationError::Closed) != Synchronization::SynchronizationError::Success)
+            Diagnostics::Fatal("Port", "could not close receiver queue");
+        for (auto& message : m_Messages) message = {};
+        m_Head = m_Tail = m_Count = 0;
+        m_Closed = true;
+        return PortError::Success;
+    }
+
     bool Port::Validate() const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
         if (!m_Initialized || !IsObjectInitialized() || Type() != ObjectKind ||
             m_Head >= Capacity || m_Tail >= Capacity || m_Count > Capacity)
             return false;
 
-        if (!m_Receivers.IsEmpty() && !m_Receivers.Validate()) return false;
+        if (!m_Receivers.Validate() || (m_Closed && (m_Count != 0 || !m_Receivers.IsEmpty()))) return false;
         if (m_Count == 0 && m_Head != m_Tail) return false;
         if (m_Count == Capacity && m_Head != m_Tail) return false;
         if (m_Count != 0 && m_Count != Capacity && m_Head == m_Tail)
@@ -128,6 +147,8 @@ namespace Zos::Kernel::IPC {
         case PortError::QueueEmpty: return "IPC port message queue is empty";
         case PortError::QueueFull: return "IPC port message queue is full";
         case PortError::SchedulerFailure: return "IPC port failed to block or wake a receiver";
+        case PortError::Closed: return "IPC endpoint is closed";
+        case PortError::Cancelled: return "IPC receive was cancelled";
         case PortError::QueueCorrupted: return "IPC port queue state is corrupt";
         default: return "unknown IPC port error";
         }
