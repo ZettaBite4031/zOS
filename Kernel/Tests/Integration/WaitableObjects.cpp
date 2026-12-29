@@ -350,6 +350,8 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
             VerifyExited(fixture.LateWaiter, *TestState(fixture.LateWaiter), base + 3, false, false);
             if (TestState(fixture.LateWaiter)->Abandoned != 1 || !fixture.Mutexes[0].Validate())
                 Diagnostics::Fatal("Mutex", "late waiter acquired an abandoned mutex");
+            if (!fixture.Owner.Reclaim() || !fixture.Waiters[0].Reclaim() || !fixture.Waiters[1].Reclaim() || !fixture.LateWaiter.Reclaim())
+                Diagnostics::Fatal("Process", "abandonment fixture reclamation failed");
             Diagnostics::Write(fault ? "[zOS/Mutex] Faulting owner wakes waiters as abandoned.\n" : "[zOS/Mutex] Exiting owner wakes waiters as abandoned.\n");
         }
 
@@ -403,6 +405,14 @@ namespace Zos::Kernel::Tests::Integration::WaitableObjects {
         if (runtime.Scheduling.BootstrapScheduler.BlockedCount() != blocked_baseline)
             Diagnostics::Fatal("Scheduler", "waitable-object tests leaked blocked threads");
 
+        if (!g_Fixture.EventWaiter.Reclaim() ||
+            !g_Fixture.EventSignaler.Reclaim() ||
+            !g_Fixture.SemaphoreWaiter.Reclaim() ||
+            !g_Fixture.SemaphoreReleaser.Reclaim() ||
+            !g_Fixture.MutexOwner.Reclaim() ||
+            !g_Fixture.MutexWaiter.Reclaim() ||
+            !g_Fixture.TimerWaiter.Reclaim())
+            Diagnostics::Fatal("Process", "integration process reclamation failed");
         Diagnostics::Write("[zOS/Wait] Wait queue invariants verified.\n");
         Diagnostics::Write("[zOS/Scheduler] Blocked threads removed from runnable rotation.\n");
         Diagnostics::Write("[zOS/Scheduler] Signaled threads returned to ready state.\n");

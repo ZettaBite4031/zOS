@@ -92,6 +92,8 @@ namespace Zos::Kernel::Tests::Integration::MemorySerialization {
         }
         Require(runtime.Memory.Heap.Validate() && runtime.Memory.KernelAddresses.Validate() && runtime.Memory.KernelPageMap.Validate(),
             "allocator metadata was corrupted by preemption stress");
+        for (auto& worker : g_Workers)
+            Require(worker.Thread.ReclaimExecution(), "stress worker reclamation failed");
         Diagnostics::Write("[zOS/Memory] BSP allocator preemption stress verified.\n");
     }
 }

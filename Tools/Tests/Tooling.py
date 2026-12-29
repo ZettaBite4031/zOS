@@ -114,6 +114,8 @@ class SmokeVerdictTests(unittest.TestCase):
                 "[zOS/Section] Final release returned physical pages and heap metadata.",
                 "[zOS/Scheduler] Dedicated idle context initialized.",
                 "[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.",
+                "[zOS/Process] Prepared launch rollback and reclamation verified.",
+                "[zOS/Runtime] Bootstrap execution resources reclaimed.",
                 "[zOS/Runtime] Bootstrap retired; IRQ-submitted supervision slept and woke repeatedly.",
             ):
                 with self.subTest(profile=profile, iommu=iommu, missing=missing):

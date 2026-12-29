@@ -232,5 +232,7 @@ namespace Zos::Kernel::Tests::Integration::FirstCity {
     void Run(KernelRuntime& runtime) noexcept {
         Launch(runtime);
         Verify(runtime);
+        if (!g_Fixture.Exit.Reclaim() || !g_Fixture.Fault.Reclaim() || !g_Fixture.Survivor.Reclaim())
+            Diagnostics::Fatal("Process", "integration process reclamation failed");
     }
 }

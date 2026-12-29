@@ -20,7 +20,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
             const Entry* kernel_root = m_KernelPageMap->TablePointer(m_KernelPageMap->m_RootTable);
             if (root == nullptr || kernel_root == nullptr) return false;
             for (Uint64 index = 256; index < EntriesPerTable; index++)
-                if (root[index] != kernel_root[index]) return false;
+                if ((root[index] & ~Accessed) != (kernel_root[index] & ~Accessed)) return false;
         }
 
 

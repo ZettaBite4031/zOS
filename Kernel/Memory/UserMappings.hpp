@@ -47,6 +47,7 @@ namespace Zos::Kernel::Memory {
 
         [[nodiscard]] UserMappingError UnmapView(VirtualAddress base) noexcept;
 
+        [[nodiscard]] bool Destroy() noexcept;
         [[nodiscard]] UserMappingError UnmapAll() noexcept;
 
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }

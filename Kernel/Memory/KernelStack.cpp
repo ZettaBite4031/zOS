@@ -1,6 +1,8 @@
 #include <Kernel/Memory/KernelStack.hpp>
 
 #include <Kernel/Architecture/AMD64/Paging.hpp>
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
+#include <Kernel/Diagnostics/Diagnostics.hpp>
 
 extern "C" void* memset(void* dst, int v, unsigned long long n) noexcept;
 
@@ -39,7 +41,8 @@ namespace Zos::Kernel::Memory {
         const Uint64 reservation_page_count = usable_page_count + 2;
         const VirtualAllocationError virtual_error = virtual_addresses.Reserve(reservation_page_count, m_VirtualReservation, constraints);
         if (virtual_error != VirtualAllocationError::Success) {
-            (void)physical_memory.Release(m_PhysicalBacking);
+            if (physical_memory.Release(m_PhysicalBacking) != PhysicalAllocationError::Success)
+                Diagnostics::Fatal("Stack", "backing rollback failed");
             return KernelStackInitializationError::VirtualAllocationFailed;
         }
 
@@ -51,6 +54,8 @@ namespace Zos::Kernel::Memory {
 
         const MappingError mapping_error = page_map.MapRange(m_UsableSpan.Base, m_PhysicalBacking.Base(), usable_page_count, writable);
         if (mapping_error != MappingError::Success) {
+            if (mapping_error == MappingError::CorruptPageTable)
+                Diagnostics::Fatal("Stack", "stack mapping rollback failed");
             m_UsableSpan = {};
             const PhysicalAllocationError physical_release = physical_memory.Release(m_PhysicalBacking);
             const VirtualAllocationError virtual_release = virtual_addresses.Release(m_VirtualReservation);
@@ -99,8 +104,30 @@ namespace Zos::Kernel::Memory {
          */
         memset(reinterpret_cast<void*>(m_UsableSpan.Base.Value()), 0, m_UsableSpan.SizeBytes());
 
+        m_Physical = &physical_memory;
+        m_Addresses = &virtual_addresses;
+        m_PageMap = &page_map;
         m_Initialized = true;
         return KernelStackInitializationError::Success;
+    }
+
+    bool KernelStack::Release() noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        Uint64 rsp{};
+        __asm__ volatile("movq %%rsp, %0" : "=r"(rsp));
+        if (!m_Initialized || Contains(VirtualAddress(rsp)) || m_Physical == nullptr ||
+            m_Addresses == nullptr || m_PageMap == nullptr || !m_PageMap->IsActive()) return false;
+        // Check every leaf before removing any of them.
+        for (Uint64 i = 0; i < m_UsableSpan.PageCount; ++i) {
+            const auto mapped = m_PageMap->Translate(m_UsableSpan.Base + i * PageSize);
+            if (!mapped.Mapped || mapped.Physical != m_PhysicalBacking.Base() + i * PageSize) return false;
+        }
+        if (!RollbackInitialization(*m_Physical, *m_Addresses, *m_PageMap))
+            Diagnostics::Fatal("Stack", "stack release failed after validation");
+        m_Physical = nullptr;
+        m_Addresses = nullptr;
+        m_PageMap = nullptr;
+        return true;
     }
 
     bool KernelStack::RollbackInitialization(PhysicalMemoryManager& physical_memory, VirtualAddressAllocator& virtual_addresses, Architecture::AMD64::PageMap& page_map) noexcept {

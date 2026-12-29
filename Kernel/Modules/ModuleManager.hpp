@@ -92,6 +92,8 @@ namespace Zos::Kernel::Modules {
         [[nodiscard]] ModuleLoadError Initialize(Processes::Process& process, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap) noexcept;
         [[nodiscard]] ModuleLoadError LinkExecutable(const Executables::ExecutableImageView& executable, const ModuleRepository& repository) noexcept;
 
+        [[nodiscard]] bool Destroy() noexcept;
+
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Process != nullptr && m_PhysicalMemory != nullptr && m_Addresses.IsInitialized(); }
         [[nodiscard]] Uint64 ModuleCount() const noexcept { return m_ModuleCount; }
         [[nodiscard]] const LoadedModule& Module(Uint64 index) const noexcept { return m_Modules[index]; }

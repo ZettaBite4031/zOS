@@ -90,6 +90,8 @@ namespace Zos::Kernel::Memory {
 
         [[nodiscard]] VirtualAllocationError InitializeRuntime(VirtualSpan managed_range, KernelHeap& heap) noexcept;
 
+        [[nodiscard]] bool DestroyRuntime() noexcept;
+
         [[nodiscard]] VirtualAllocationError Reserve(Uint64 page_count, VirtualReservation& output, VirtualAllocationConstraints constraints = {}) noexcept;
 
         [[nodiscard]] VirtualAllocationError Release(VirtualReservation& reservation) noexcept;
@@ -201,6 +203,7 @@ namespace Zos::Kernel::Memory {
 
         Uint64 m_NextReservationId{ 1 };
 
+        bool m_RuntimeOwned{};
         bool m_Initialized{};
     };
 }

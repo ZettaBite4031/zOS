@@ -361,6 +361,7 @@ namespace Zos::Kernel::Scheduling::SelfTest {
         Diagnostics::Write("[zOS/Scheduler] Timer preemptions: ");
         Diagnostics::WriteDecimal(runtime.Scheduling.BootstrapScheduler.PreemptionCount());
         Diagnostics::Write("\n");
+        if (!g_WorkerThread.ReclaimExecution()) Diagnostics::Fatal("Thread", "scheduler test worker reclamation failed");
         Diagnostics::Write("[zOS/Scheduler] Preemptive round-robin verified.\n");
     }
 }

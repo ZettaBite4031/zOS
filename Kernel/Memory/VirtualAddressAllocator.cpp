@@ -189,8 +189,38 @@ namespace Zos::Kernel::Memory {
         m_Statistics.FreePages = managed_range.PageCount;
         m_Statistics.FreeExtentCount = 1;
 
+        m_RuntimeOwned = true;
         m_Initialized = true;
         return VirtualAllocationError::Success;
+    }
+
+    bool VirtualAddressAllocator::DestroyRuntime() noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!m_RuntimeOwned || !m_Initialized || m_PermanentMetadata == nullptr || m_BootstrapMetadata != nullptr ||
+            m_ReservationHead != nullptr || m_Statistics.ActiveReservations != 0 ||
+            m_Statistics.ReservedPages != 0 || !Validate()) return false;
+        auto& heap = *m_PermanentMetadata;
+        MetadataGraph graph{m_FreeHead, m_FreeTail, nullptr, nullptr};
+        if (!DestroyPermanentMetadataGraph(heap, graph)) return false;
+        while (m_RecycledExtents != nullptr) {
+            auto* extent = m_RecycledExtents;
+            m_RecycledExtents = extent->Next;
+            extent->~FreeExtent();
+            if (heap.Free(extent) != KernelHeapError::Success) return false;
+        }
+        while (m_RecycledReservationRecords != nullptr) {
+            auto* record = m_RecycledReservationRecords;
+            m_RecycledReservationRecords = record->NextFree;
+            record->~ReservationRecord();
+            if (heap.Free(record) != KernelHeapError::Success) return false;
+        }
+        m_FreeHead = m_FreeTail = nullptr;
+        m_PermanentMetadata = nullptr;
+        m_ManagedRange = {};
+        m_Statistics = {};
+        m_RuntimeOwned = false;
+        m_Initialized = false;
+        return true;
     }
 
     bool VirtualAddressAllocator::FindLowCandidate(const FreeExtent& extent, Uint64 page_count, Uint64 alignment, Uint64& candidate) const noexcept {

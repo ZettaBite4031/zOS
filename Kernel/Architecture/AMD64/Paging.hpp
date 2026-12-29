@@ -89,6 +89,8 @@ namespace Zos::Kernel::Architecture::AMD64 {
 
         [[nodiscard]] PageMapInitializationError Initialize(Memory::PhysicalMemoryManager& physical_memory, Memory::BootstrapMetadataArena& metadata) noexcept;
         [[nodiscard]] PageMapInitializationError InitializeRuntime(Memory::PhysicalMemoryManager& physical_memory) noexcept;
+        // Destroy only inactive runtime roots, after all user leaves are removed.
+        [[nodiscard]] bool DestroyRuntime() noexcept;
         [[nodiscard]] PageMapKernelMappingInstallError InstallKernelMappingsFrom(const PageMap& kernel_page_map) noexcept;
 
         [[nodiscard]] PageMapSwitchError SwitchTo() noexcept;
@@ -214,6 +216,9 @@ namespace Zos::Kernel::Architecture::AMD64 {
         [[nodiscard]] bool RollbackResolution(TableResolution& resolution) noexcept;
         void RecycleTableRecord(TableRecord& record) noexcept;
 
+        bool m_RuntimeOwned{};
+        Uint64 m_UserMappings{};
+        mutable Uint64 m_SharingCount{};
         bool m_DirectMapAccess{};
         bool m_MetadataPromoted{};
         Memory::PhysicalMemoryManager* m_PhysicalMemory{};

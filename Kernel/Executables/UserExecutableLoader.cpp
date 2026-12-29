@@ -3,6 +3,7 @@
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/ELF.hpp>
 #include <Kernel/Memory/Layout.hpp>
+#include <Kernel/Memory/PrivateBacking.hpp>
 #include <Kernel/Support/Integer.hpp>
 #include <Kernel/Processes/Process.hpp>
 
@@ -74,6 +75,29 @@ namespace Zos::Kernel::Executables {
         }
 
         return false;
+    }
+
+    void LoadedUserImage::ReleaseBacking(Architecture::AMD64::PageMap& map, Memory::PhysicalMemoryManager& physical, bool complete) noexcept {
+        using namespace Memory;
+        ReleasePrivateBacking(map, physical, m_Stack, m_StackBacking, complete);
+        for (Uint64 index = m_SegmentCount; index != 0; --index) {
+            auto& segment = m_Segments[index - 1];
+            ReleasePrivateBacking(map, physical, segment.Virtual, segment.Backing, complete);
+            segment.Virtual = {};
+            segment.Mapping = {};
+            segment.FileSize = segment.MemorySize = 0;
+        }
+        m_EntryPoint = {};
+        m_StackGuard = {};
+        m_Stack = {};
+        m_SegmentCount = 0;
+        m_Loaded = false;
+    }
+
+    bool LoadedUserImage::Release(Architecture::AMD64::PageMap& map, Memory::PhysicalMemoryManager& physical) noexcept {
+        if (!m_Loaded || !map.IsInitialized() || map.IsActive()) return false;
+        ReleaseBacking(map, physical, true);
+        return true;
     }
 
     UserExecutableLoadError UserExecutableLoader::LoadStaticElf(const Uint8* image, Uint64 image_size, Processes::Process& process,
@@ -275,57 +299,9 @@ namespace Zos::Kernel::Executables {
             output.m_Segments[index].MemorySize = plans[index].MemorySize;
         }
 
-        auto rollback = [&]() noexcept -> bool {
-            bool success = true;
-
-            for (Uint64 index = 0; index < output.m_SegmentCount; index++) {
-                LoadedUserSegment& segment = output.m_Segments[index];
-                bool unmapped = true;
-
-                for (Uint64 page = 0; page < segment.Virtual.PageCount; page++) {
-                    const VirtualAddress address = segment.Virtual.Base + page * PageSize;
-                    if (!address_space.IsMapped(address)) continue;
-                    if (address_space.UnmapPage(address) != MappingError::Success) {
-                        success = false;
-                        unmapped = false;
-                    }
-                }
-
-                if (segment.Backing.IsValid() && unmapped &&
-                    physical_memory.Release(segment.Backing) != PhysicalAllocationError::Success)
-                    success = false;
-
-                segment.Virtual = {};
-                segment.Mapping = {};
-                segment.FileSize = 0;
-                segment.MemorySize = 0;
-            }
-
-            bool stack_unmapped = true;
-            for (Uint64 page = 0; page < output.m_Stack.PageCount; page++) {
-                const VirtualAddress address = output.m_Stack.Base + page * PageSize;
-                if (!address_space.IsMapped(address)) continue;
-                if (address_space.UnmapPage(address) != MappingError::Success) {
-                    success = false;
-                    stack_unmapped = false;
-                }
-            }
-
-            if (output.m_StackBacking.IsValid() && stack_unmapped &&
-                physical_memory.Release(output.m_StackBacking) != PhysicalAllocationError::Success)
-                success = false;
-
-            output.m_EntryPoint = {};
-            output.m_StackGuard = {};
-            output.m_Stack = {};
-            output.m_SegmentCount = 0;
-            output.m_Loaded = false;
-
-            return success;
-        };
-
         auto fail = [&](UserExecutableLoadError error) noexcept -> UserExecutableLoadError {
-            return rollback() ? error : UserExecutableLoadError::RollbackFailed;
+            output.ReleaseBacking(address_space, physical_memory, false);
+            return error;
         };
 
         for (Uint64 index = 0; index < load_segment_count; index++) {

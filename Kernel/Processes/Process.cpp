@@ -1,6 +1,7 @@
 #include <Kernel/Processes/Process.hpp>
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
 #include <Kernel/Scheduling/Scheduler.hpp>
 #include <Kernel/Scheduling/Thread.hpp>
 #include <Kernel/Security/CapabilityAccess.hpp>
@@ -43,7 +44,7 @@ namespace Zos::Kernel::Processes {
 
     ProcessInitializationError Process::InitializeIsolated(ProcessId id, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap,
         const Architecture::AMD64::PageMap& kernel_page_map, ABI::SecurityValue service_id, const Process* authority) noexcept {
-        if (m_Initialized || m_PageMap != nullptr || m_OwnedPageMap.IsInitialized())
+        if (LifecycleState() != Objects::ObjectState::Uninitialized || m_Initialized || m_PageMap != nullptr || m_OwnedPageMap.IsInitialized())
             return ProcessInitializationError::AlreadyInitialized;
 
         if (id == 0 || (service_id != 0 && (authority == nullptr || !Security::CapabilityAccess::CanManageServices(*authority))) ||
@@ -55,35 +56,40 @@ namespace Zos::Kernel::Processes {
         if (initialization_error != Architecture::AMD64::PageMapInitializationError::Success)
             return ProcessInitializationError::AddressSpaceInitializationFailed;
 
+        m_PageMap = &m_OwnedPageMap;
+        m_OwnsPageMap = true;
+        auto fail = [&](ProcessInitializationError error) noexcept {
+            m_State = ProcessState::Terminated;
+            if (!ReclaimAddressSpace()) Diagnostics::Fatal("Process", "initialization rollback failed");
+            return error;
+        };
+
         const auto install_error = m_OwnedPageMap.InstallKernelMappingsFrom(kernel_page_map);
         if (install_error != Architecture::AMD64::PageMapKernelMappingInstallError::Success)
-            return ProcessInitializationError::KernelMappingInstallFailed;
+            return fail(ProcessInitializationError::KernelMappingInstallFailed);
 
         if (!m_OwnedPageMap.Validate() || m_OwnedPageMap.RootTable() == kernel_page_map.RootTable())
-            return ProcessInitializationError::KernelMappingInstallFailed;
+            return fail(ProcessInitializationError::KernelMappingInstallFailed);
 
         if (!InitializeObject(ObjectKind))
-            return ProcessInitializationError::ObjectInitializationFailed;
+            return fail(ProcessInitializationError::ObjectInitializationFailed);
 
         m_SecurityToken = service_id == 0 ? Security::Token::Application(Objects::Object::Id()) : Security::Token::Service(service_id, Objects::Object::Id());
         if (!m_SecurityToken.IsUserToken() || !SetSecurityPolicy(Security::SecurityDescriptor::ForPrincipal(m_SecurityToken.Identity(), ProcessQuery)))
-            return ProcessInitializationError::ObjectInitializationFailed;
+            return fail(ProcessInitializationError::ObjectInitializationFailed);
 
         if (m_Handles.Initialize() != Objects::HandleError::Success)
-            return ProcessInitializationError::HandleTableInitializationFailed;
+            return fail(ProcessInitializationError::HandleTableInitializationFailed);
 
         if (m_Mappings.Initialize(m_OwnedPageMap, heap) != Memory::UserMappingError::Success)
-            return ProcessInitializationError::UserMappingInitializationFailed;
+            return fail(ProcessInitializationError::UserMappingInitializationFailed);
 
         m_Id = id;
         m_State = ProcessState::Active;
-
-        m_PageMap = &m_OwnedPageMap;
-        m_OwnsPageMap = true;
         m_InitialCapabilitiesOpen = true;
 
         if (m_Modules.Initialize(*this, physical_memory, heap) != Modules::ModuleLoadError::Success)
-            return ProcessInitializationError::ModuleManagerInitializationFailed;
+            return fail(ProcessInitializationError::ModuleManagerInitializationFailed);
 
         m_ThreadHead = nullptr;
         m_ThreadTail = nullptr;
@@ -127,6 +133,62 @@ namespace Zos::Kernel::Processes {
 
         m_ThreadTail = &thread;
         ++m_ThreadCount;
+    }
+
+    void Process::DetachThread(Scheduling::Thread& thread) noexcept {
+        Scheduling::Thread* previous{};
+        auto* cursor = m_ThreadHead;
+        while (cursor != nullptr && cursor != &thread) {
+            previous = cursor;
+            cursor = cursor->m_ProcessNext;
+        }
+        if (cursor == nullptr || thread.m_OwningProcess != this || m_ThreadCount == 0)
+            Diagnostics::Fatal("Process", "thread detachment lost membership");
+        if (previous != nullptr) previous->m_ProcessNext = thread.m_ProcessNext;
+        else m_ThreadHead = thread.m_ProcessNext;
+        if (m_ThreadTail == &thread) m_ThreadTail = previous;
+        thread.m_ProcessNext = nullptr;
+        thread.m_OwningProcess = nullptr;
+        --m_ThreadCount;
+    }
+
+    bool Process::DiscardUnstarted() noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!m_Initialized || !m_OwnsPageMap || m_State != ProcessState::Active ||
+            !m_InitialCapabilitiesOpen || m_ThreadCount != 0 || m_PageMap == nullptr || m_PageMap->IsActive())
+            return false;
+        CloseMappingsForTermination();
+        CloseHandlesForTermination();
+        m_InitialCapabilitiesOpen = false;
+        m_State = ProcessState::Terminated;
+        return true;
+    }
+
+    bool Process::ReclaimAddressSpace() noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!m_OwnsPageMap || m_PageMap != &m_OwnedPageMap || m_PageMap->IsActive() ||
+            m_State != ProcessState::Terminated || m_ThreadCount != 0 ||
+            m_ThreadHead != nullptr || m_ThreadTail != nullptr ||
+            (m_Handles.IsInitialized() && m_Handles.ActiveCount() != 0) ||
+            (m_Mappings.IsInitialized() && m_Mappings.ViewCount() != 0)) return false;
+        if (m_Modules.IsInitialized() && !m_Modules.Destroy())
+            Diagnostics::Fatal("Process", "module teardown failed");
+        if (m_Mappings.IsInitialized() && !m_Mappings.Destroy())
+            Diagnostics::Fatal("Process", "view allocator teardown failed");
+        if (!m_OwnedPageMap.DestroyRuntime())
+            Diagnostics::Fatal("Process", "private address-space teardown failed");
+        m_PageMap = nullptr;
+        m_OwnsPageMap = false;
+        m_InitialCapabilitiesOpen = false;
+        if (HasOwner()) {
+            if (!EnableOwnerRelease([](Objects::Object& base) noexcept {
+                auto& process = static_cast<Process&>(base);
+                if (process.m_PageMap != nullptr || process.m_ThreadCount != 0)
+                    Diagnostics::Fatal("Process", "finalization with live execution resources");
+                process.m_Initialized = false;
+            }) || !ReleaseOwner()) Diagnostics::Fatal("Process", "process owner retirement failed");
+        }
+        return true;
     }
 
     void Process::CloseMappingsForTermination() noexcept {

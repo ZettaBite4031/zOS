@@ -27,6 +27,7 @@ REQUIRED = (
     "[zOS/Memory] BSP allocator preemption stress verified.",
     "[zOS/Mutex] Exiting owner wakes waiters as abandoned.",
     "[zOS/Mutex] Faulting owner wakes waiters as abandoned.",
+    "[zOS/Process] Repeated native process and ZDL reclamation verified.",
     "[zOS/ZDL] Native ZDL imports, initialization, permissions, and rollback verified.",
     "[zOS/Step27] Native module loader verified.",
     "[zOS/Step28] Native driver entry, relocation, permissions, and rollback verified.",
@@ -43,6 +44,8 @@ REQUIRED = (
     "[zOS/Section] Final release returned physical pages and heap metadata.",
     "[zOS/Scheduler] Dedicated idle context initialized.",
     "[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.",
+    "[zOS/Process] Prepared launch rollback and reclamation verified.",
+    "[zOS/Runtime] Bootstrap execution resources reclaimed.",
     "[zOS/Runtime] Bootstrap retired; IRQ-submitted supervision slept and woke repeatedly.",
     "[zOS/Kernel] Permanent kernel runtime entered.",
 )
@@ -60,6 +63,8 @@ CORE_REQUIRED = (
     "[zOS/Section] Final release returned physical pages and heap metadata.",
     "[zOS/Scheduler] Dedicated idle context initialized.",
     "[zOS/Scheduler] Final runnable exit, idle dispatch, and timer wake verified.",
+    "[zOS/Process] Prepared launch rollback and reclamation verified.",
+    "[zOS/Runtime] Bootstrap execution resources reclaimed.",
     "[zOS/Runtime] Bootstrap retired; IRQ-submitted supervision slept and woke repeatedly.",
     "[zOS/Kernel] Permanent kernel runtime entered.",
 )
@@ -89,6 +94,7 @@ class BootMonitor:
         self.forbidden = {TRANSLATED, STEP31C} if not boot.iommu or boot.profile == "Core" else {UNTRANSLATED}
         if boot.profile == "Core":
             self.forbidden.add("[zOS/Section] Final view and handle release reclaimed backing.")
+            self.forbidden.add("[zOS/Process] Repeated native process and ZDL reclamation verified.")
             self.forbidden.update(marker for marker in REQUIRED if marker.startswith(("[zOS/Step30]", "[zOS/Step31", "[zOS/Step32]")))
         else:
             self.forbidden.update((CORE_ONLY, "[zOS/Drivers] Core profile: no boot drivers selected.",

@@ -21,6 +21,7 @@ namespace Zos::Kernel::Runtime {
             if (error != Services::ServiceManagerError::Success)
                 Diagnostics::Fatal("Service", Services::ServiceManager::Describe(error));
 
+            state.Services->ReclaimFailed();
             ++state.PollCount;
             if (!state.Entered && state.Work.WakeCount() >= 2 &&
                 state.Scheduler->IdleDispatchCount() > state.IdleBaseline) {
@@ -44,6 +45,9 @@ namespace Zos::Kernel::Runtime {
 
         [[noreturn]] void WorkerEntry(void* context) noexcept {
             auto& state = *static_cast<State*>(context);
+            if (!state.Bootstrap->ReclaimExecution() || !state.BootstrapStack->Release())
+                Diagnostics::Fatal("Runtime", "bootstrap reclamation failed");
+            Diagnostics::Write("[zOS/Runtime] Bootstrap execution resources reclaimed.\n");
             for (;;) {
                 const WorkItem work = state.Work.WaitForWork();
                 if (work.Function == nullptr || !Architecture::AMD64::InterruptsEnabled())
@@ -64,6 +68,7 @@ namespace Zos::Kernel::Runtime {
         state.Scheduler = &scheduler;
         state.Services = &services;
         state.Bootstrap = &scheduling.BootstrapThread;
+        state.BootstrapStack = &memory.PrimaryStack;
         state.IdleBaseline = scheduler.IdleDispatchCount();
 
         const auto error = state.Worker.InitializeKernel(WorkerId, process, &WorkerEntry, &state,

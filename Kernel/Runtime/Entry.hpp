@@ -15,14 +15,15 @@ namespace Zos::Kernel::Runtime {
         DeferredWorkQueue Work{};
         Services::ServiceManager* Services{};
         Scheduling::Scheduler* Scheduler{};
-        const Scheduling::Thread* Bootstrap{};
+        Scheduling::Thread* Bootstrap{};
+        Memory::KernelStack* BootstrapStack{};
         bool Entered{};
         Uint64 IdleBaseline{};
         Uint64 PollCount{};
     };
 
     // Transfers service supervision from bootstrap to a permanent scheduler
-    // worker. The original kernel stack is retained, not freed on itself.
+    // worker. The worker reclaims the retired bootstrap stack off-stack.
     [[noreturn]] void Enter(State& state, Services::ServiceManager& services, Processes::Process& process,
         Memory::State& memory, Scheduling::State& scheduling, Time::LocalApicTimer& timer) noexcept;
 }

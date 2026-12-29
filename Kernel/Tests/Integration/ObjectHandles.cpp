@@ -122,6 +122,9 @@ namespace Zos::Kernel::Tests::Integration::ObjectHandles {
             first_thread_object.Id() == second_thread_object.Id())
             Diagnostics::Fatal("Object", "per-process handle locality was not preserved");
 
+        if (!g_Fixture.First.Reclaim() ||
+            !g_Fixture.Second.Reclaim())
+            Diagnostics::Fatal("Process", "integration process reclamation failed");
         Diagnostics::Write("[zOS/User] Native process and thread handles verified.\n");
         Diagnostics::Write("[zOS/User] Cross-process handle locality verified.\n");
         Diagnostics::Write("[zOS/Object] Kernel object and handle model verified.\n");

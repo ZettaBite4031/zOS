@@ -3,6 +3,7 @@
 #include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Executables/EmbeddedUserImages.hpp>
 #include <Kernel/Kernel.hpp>
+#include <Kernel/Runtime/New.hpp>
 #include <Kernel/Memory/Layout.hpp>
 #include <Kernel/Modules/EmbeddedModules.hpp>
 #include <Kernel/Processes/UserProcessLauncher.hpp>
@@ -81,6 +82,44 @@ namespace Zos::Kernel::Tests::Integration::NativeModules {
         if (!g_ModuleProcess.ProcessObject().ExitRecord().Valid || g_ModuleProcess.ProcessObject().ExitRecord().Status != 0)
             Diagnostics::Fatal("ZDL", "module import or initializer returned an unexpected result");
 
+        if (!g_ModuleProcess.Reclaim() || !g_RollbackProcess.ResourcesReclaimed())
+            Diagnostics::Fatal("ZDL", "module launch reclamation failed");
+        // Reuse storage only after the process and thread owner references drain.
+        alignas(Processes::UserProcessInstance) static Uint8 storage[sizeof(Processes::UserProcessInstance)]{};
+        Memory::PhysicalMemoryStatistics physical{};
+        Memory::KernelHeapStatistics heap{};
+        Memory::VirtualAddressAllocatorStatistics addresses{};
+        Architecture::AMD64::PageMapStatistics paging{};
+        for (Uint64 cycle = 0; cycle < 4; ++cycle) {
+            auto* instance = new (storage) Processes::UserProcessInstance{};
+            if (instance->Prepare(0x1100, 0x1100, Executables::ModuleTestImage(), Options(), KernelStackPages,
+                runtime.Memory.Physical, runtime.Memory.Heap, runtime.Memory.KernelAddresses, runtime.Memory.KernelPageMap,
+                0, nullptr, &Modules::EmbeddedModuleRepository()) != Processes::UserProcessLaunchError::Success ||
+                instance->Start(runtime.Scheduling.BootstrapScheduler) != Processes::UserProcessLaunchError::Success)
+                Diagnostics::Fatal("ZDL", "repeat launch failed");
+            const auto end = runtime.Time.Clock.Nanoseconds() + 1'000'000'000ULL;
+            while (instance->ProcessObject().State() != Processes::ProcessState::Terminated) {
+                if (runtime.Time.Clock.Nanoseconds() >= end) Diagnostics::Fatal("ZDL", "repeat launch timed out");
+                __asm__ volatile("pause");
+            }
+            if (!instance->ProcessObject().ExitRecord().Valid || instance->ProcessObject().ExitRecord().Status != 0 ||
+                !instance->Reclaim() || !instance->ResourcesReclaimed() ||
+                instance->ProcessObject().LifecycleState() != Objects::ObjectState::Destroyed ||
+                instance->MainThread().LifecycleState() != Objects::ObjectState::Destroyed)
+                Diagnostics::Fatal("ZDL", "repeat launch reclamation failed");
+            instance->~UserProcessInstance();
+            const auto p = runtime.Memory.Physical.Statistics();
+            const auto h = runtime.Memory.Heap.Statistics();
+            const auto a = runtime.Memory.KernelAddresses.Statistics();
+            const auto m = runtime.Memory.KernelPageMap.Statistics();
+            if (cycle < 2) { physical = p; heap = h; addresses = a; paging = m; }
+            else if (p.FreePages != physical.FreePages || p.AllocatedPages != physical.AllocatedPages ||
+                h.AllocationCount != heap.AllocationCount || h.RequestedBytes != heap.RequestedBytes ||
+                a.ReservedPages != addresses.ReservedPages || a.ActiveReservations != addresses.ActiveReservations ||
+                m.TablePages != paging.TablePages || m.MappedPages != paging.MappedPages)
+                Diagnostics::Fatal("ZDL", "repeat launch leaked backing or metadata");
+        }
+        Diagnostics::Write("[zOS/Process] Repeated native process and ZDL reclamation verified.\n");
         Diagnostics::Write("[zOS/ZDL] Native ZDL imports, initialization, permissions, and rollback verified.\n");
     }
 }

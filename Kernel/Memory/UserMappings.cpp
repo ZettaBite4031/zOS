@@ -245,6 +245,17 @@ namespace Zos::Kernel::Memory {
         return UserMappingError::Success;
     }
 
+    bool UserMappings::Destroy() noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!m_Initialized || m_PageMap == nullptr || m_PageMap->IsActive() ||
+            m_ViewCount != 0 || m_MappedPages != 0 || m_ViewHead != nullptr ||
+            m_ViewTail != nullptr || !m_Addresses.DestroyRuntime()) return false;
+        m_PageMap = nullptr;
+        m_Heap = nullptr;
+        m_Initialized = false;
+        return true;
+    }
+
     UserMappingError UserMappings::UnmapAll() noexcept {
         if (!m_Initialized) return UserMappingError::NotInitialized;
         while (m_ViewHead != nullptr) {

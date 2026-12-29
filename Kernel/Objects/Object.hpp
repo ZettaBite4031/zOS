@@ -60,6 +60,9 @@ namespace Zos::Kernel::Objects {
         // or re-enter the object's public operations.
         using Finalizer = void(*)(Object&) noexcept;
         [[nodiscard]] bool InitializeObject(ObjectType type, Finalizer finalizer = nullptr) noexcept;
+        // Execution-owned objects remain non-releasable until their owner
+        // explicitly completes the separate resource teardown.
+        [[nodiscard]] bool EnableOwnerRelease(Finalizer finalizer) noexcept;
         // Internal references may be acquired from an already-live operation,
         // including an existing handle to a closing object.
         [[nodiscard]] bool RetainReference() noexcept { return AddReference(true); }

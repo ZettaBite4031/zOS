@@ -8,6 +8,7 @@
 #include <Kernel/Memory/MemoryInitialization.hpp>
 #include <Kernel/Platform/PlatformInitialization.hpp>
 #include <Kernel/Processes/ProcessInitialization.hpp>
+#include <Kernel/Processes/ProcessSelfTest.hpp>
 #include <Kernel/Runtime/Entry.hpp>
 #include <Kernel/Scheduling/SchedulerInitialization.hpp>
 #include <Kernel/Tests/Integration/BootSuite.hpp>
@@ -29,6 +30,7 @@ namespace Zos::Kernel::Initialization {
             Processes::Initialize(runtime.Processes, runtime.Memory);
             Scheduling::Initialize(runtime);
             Userspace::Initialize(runtime.Userspace, runtime.Architecture);
+            Processes::SelfTest::VerifyLifecycle(runtime.Memory);
             Services::Initialize(runtime.Services, runtime.Processes, runtime.Memory, runtime.Scheduling, runtime.Time);
 
 #if ZOS_INTEGRATION_TESTS

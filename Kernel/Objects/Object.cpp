@@ -57,6 +57,13 @@ namespace Zos::Kernel::Objects {
         if (!ReleaseReference()) Diagnostics::Fatal("Object", "invalid strong reference release");
     }
 
+    bool Object::EnableOwnerRelease(Finalizer finalizer) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!HasOwner() || m_Finalizer != nullptr || finalizer == nullptr) return false;
+        m_Finalizer = finalizer;
+        return true;
+    }
+
     bool Object::ReleaseOwner() noexcept {
         Architecture::AMD64::ScopedInterruptDisable guard{};
         if (!HasOwner() || m_Finalizer == nullptr || m_ReferenceCount == 0) return false;

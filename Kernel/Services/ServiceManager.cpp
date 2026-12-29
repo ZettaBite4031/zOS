@@ -1,4 +1,5 @@
 #include <Kernel/Services/ServiceManager.hpp>
+#include <Kernel/Diagnostics/Diagnostics.hpp>
 
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
 #include <Kernel/Security/CapabilityAccess.hpp>
@@ -138,7 +139,8 @@ namespace Zos::Kernel::Services {
         if (Security::CapabilityAccess::ProvisionInitial(authority, process, record->m_SupervisorPort, IPC::PortSend, supervisor_handle) != Objects::HandleError::Success ||
             Security::CapabilityAccess::ProvisionInitial(authority, process, record->m_RequestPort, IPC::PortReceive, request_handle) != Objects::HandleError::Success ||
             Security::CapabilityAccess::ProvisionInitial(authority, process, record->m_ReplyPort, IPC::PortSend, reply_handle) != Objects::HandleError::Success) {
-            (void)process.Handles().CloseAll();
+            if (record->m_Instance.IsPrepared() && !record->m_Instance.Reclaim())
+                Diagnostics::Fatal("Service", "startup rollback failed");
             RecordStartupFailure(*record);
             return ServiceManagerError::HandleGrantFailed;
         }
@@ -153,14 +155,16 @@ namespace Zos::Kernel::Services {
 
         const Memory::UserCopyError copy_error = Memory::CopyToUser(process, Memory::VirtualAddress(ABI::ServiceBootstrapAddress), &bootstrap, sizeof(bootstrap));
         if (copy_error != Memory::UserCopyError::Success) {
-            (void)process.Handles().CloseAll();
+            if (record->m_Instance.IsPrepared() && !record->m_Instance.Reclaim())
+                Diagnostics::Fatal("Service", "startup rollback failed");
             RecordStartupFailure(*record);
             return ServiceManagerError::BootstrapWriteFailed;
         }
 
         const Processes::UserProcessLaunchError start_error = record->m_Instance.Start(scheduler);
         if (start_error != Processes::UserProcessLaunchError::Success) {
-            (void)process.Handles().CloseAll();
+            if (record->m_Instance.IsPrepared() && !record->m_Instance.Reclaim())
+                Diagnostics::Fatal("Service", "startup rollback failed");
             RecordStartupFailure(*record);
             return ServiceManagerError::ProcessLaunchFailed;
         }
@@ -229,6 +233,15 @@ namespace Zos::Kernel::Services {
         }
 
         record.m_State = ServiceState::Failed;
+    }
+
+    void ServiceManager::ReclaimFailed() noexcept {
+        for (auto& record : m_Records) {
+            if (record.m_State == ServiceState::Failed && record.m_Instance.IsLaunched() &&
+                record.m_Instance.ProcessObject().State() == Processes::ProcessState::Terminated &&
+                !record.m_Instance.Reclaim())
+                Diagnostics::Fatal("Service", "failed service reclamation failed");
+        }
     }
 
     ServiceManagerError ServiceManager::Poll() noexcept {

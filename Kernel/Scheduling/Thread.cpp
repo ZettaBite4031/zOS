@@ -10,7 +10,7 @@
 
 namespace Zos::Kernel::Scheduling {
     ThreadInitializationError Thread::InitializeBootstrap(ThreadId id, Processes::Process& owning_process, Memory::KernelStack& current_stack) noexcept {
-        if (m_Initialized || m_OwningProcess != nullptr || m_ProcessNext != nullptr || m_Stack != nullptr || m_OwnedStack.IsInitialized())
+        if (LifecycleState() != Objects::ObjectState::Uninitialized || m_Initialized || m_OwningProcess != nullptr || m_ProcessNext != nullptr || m_Stack != nullptr || m_OwnedStack.IsInitialized())
             return ThreadInitializationError::AlreadyInitialized;
 
         if (!owning_process.IsInitialized() || owning_process.OwnsAddressSpace() ||
@@ -45,7 +45,7 @@ namespace Zos::Kernel::Scheduling {
 
     ThreadInitializationError Thread::InitializeKernel(ThreadId id, Processes::Process& owning_process, ThreadEntry entry, void* entry_context, Memory::PhysicalMemoryManager& physical_memory,
         Memory::VirtualAddressAllocator& virtual_addresses, Architecture::AMD64::PageMap& page_map, Uint64 stack_page_count) noexcept {
-        if (m_Initialized || m_OwningProcess != nullptr || m_ProcessNext != nullptr || m_Stack != nullptr || m_OwnedStack.IsInitialized())
+        if (LifecycleState() != Objects::ObjectState::Uninitialized || m_Initialized || m_OwningProcess != nullptr || m_ProcessNext != nullptr || m_Stack != nullptr || m_OwnedStack.IsInitialized())
             return ThreadInitializationError::AlreadyInitialized;
 
         if (!owning_process.IsInitialized() || owning_process.State() != Processes::ProcessState::Active ||
@@ -58,15 +58,23 @@ namespace Zos::Kernel::Scheduling {
             return ThreadInitializationError::InvalidEntry;
 
         const auto stack_error = m_OwnedStack.Initialize(physical_memory, virtual_addresses, page_map, stack_page_count);
-        if (stack_error != Memory::KernelStackInitializationError::Success)
+        if (stack_error != Memory::KernelStackInitializationError::Success) {
+            if (stack_error == Memory::KernelStackInitializationError::RollbackFailed)
+                Diagnostics::Fatal("Thread", "stack initialization rollback failed");
             return ThreadInitializationError::StackInitializationFailed;
+        }
 
-        if (!Architecture::AMD64::PrepareThreadContext(m_Context, m_OwnedStack, &StartContext, this))
+        if (!Architecture::AMD64::PrepareThreadContext(m_Context, m_OwnedStack, &StartContext, this)) {
+            if (!m_OwnedStack.Release()) Diagnostics::Fatal("Thread", "stack rollback failed");
             return ThreadInitializationError::ContextInitializationFailed;
+        }
 
-        if (!InitializeObject(ObjectKind) ||
-            !SetSecurityPolicy(Security::SecurityDescriptor::ForPrincipal(owning_process.SecurityToken().Identity(), ThreadQuery)))
+        if (!InitializeObject(ObjectKind)) {
+            if (!m_OwnedStack.Release()) Diagnostics::Fatal("Thread", "stack rollback failed");
             return ThreadInitializationError::ObjectInitializationFailed;
+        }
+        if (!SetSecurityPolicy(Security::SecurityDescriptor::ForPrincipal(owning_process.SecurityToken().Identity(), ThreadQuery)))
+            Diagnostics::Fatal("Thread", "initial thread security policy invalid");
 
         m_Id = id;
         m_State = ThreadState::Ready;
@@ -82,6 +90,41 @@ namespace Zos::Kernel::Scheduling {
 
         Print();
         return ThreadInitializationError::Success;
+    }
+
+    bool Thread::ReclaimExecution() noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        auto* processor = Architecture::AMD64::CurrentProcessor();
+        const auto entry_stack = Architecture::AMD64::CurrentKernelEntryStack();
+        if (!m_Initialized || processor == nullptr || entry_stack.IsNull() || processor->CurrentThread == this ||
+            m_OwningProcess == nullptr || m_Stack == nullptr || m_ReadyQueued ||
+            m_ReadyNext != nullptr || m_WaitQueue != nullptr || m_WaitNext != nullptr ||
+            m_OwnedMutexHead != nullptr ||
+            (m_State != ThreadState::Terminated && !(m_State == ThreadState::Ready && m_Scheduler == nullptr)) ||
+            entry_stack == m_Stack->Top()) return false;
+
+        // The current processor has switched away: no suspended context
+        // may ever run again. Only the stack owner releases its backing.
+        if (m_OwnsStack && !m_OwnedStack.Release()) return false;
+        m_State = ThreadState::Terminated;
+        m_ContextReady = false;
+        m_Context = {};
+        m_Scheduler = nullptr;
+        m_Stack = nullptr;
+        m_OwnsStack = false;
+        m_Entry = nullptr;
+        m_EntryContext = nullptr;
+        m_UserModeConfigured = false;
+        m_UserEntry = m_UserStackTop = m_UserStartupData = {};
+        m_OwningProcess->DetachThread(*this);
+
+        if (!EnableOwnerRelease([](Objects::Object& base) noexcept {
+            auto& thread = static_cast<Thread&>(base);
+            if (thread.m_Stack != nullptr || thread.m_OwningProcess != nullptr || thread.m_ContextReady)
+                Diagnostics::Fatal("Thread", "finalization with live execution resources");
+            thread.m_Initialized = false;
+        }) || !ReleaseOwner()) Diagnostics::Fatal("Thread", "thread owner retirement failed");
+        return true;
     }
 
     ThreadSwitchError Thread::SwitchTo(Thread& next) noexcept {

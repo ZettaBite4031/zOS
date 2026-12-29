@@ -57,8 +57,8 @@ namespace Zos::Kernel::Executables {
 
     /*
      * Owns the physical backing retained for one loaded user image.
-     * Process teardown/unload does not exist yet, so Step 18 keeps this object
-     * alive for the lifetime of the bring-up process.
+     * The process instance releases this backing only after execution has
+     * stopped and the address space is inactive.
      */
     class LoadedUserImage final {
     public:
@@ -78,10 +78,13 @@ namespace Zos::Kernel::Executables {
             return m_Segments[index];
         }
 
+        [[nodiscard]] bool Release(Architecture::AMD64::PageMap& map, Memory::PhysicalMemoryManager& physical) noexcept;
+
         [[nodiscard]] bool ContainsExecutableAddress(Memory::VirtualAddress address) const noexcept;
 
     private:
         friend class UserExecutableLoader;
+        void ReleaseBacking(Architecture::AMD64::PageMap& map, Memory::PhysicalMemoryManager& physical, bool complete) noexcept;
 
         LoadedUserSegment m_Segments[MaximumStaticLoadSegments]{};
         Memory::PhysicalAllocation m_StackBacking{};

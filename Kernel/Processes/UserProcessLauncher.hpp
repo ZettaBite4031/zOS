@@ -14,6 +14,7 @@ namespace Zos::Kernel::Processes {
         Prepared,
         Runnable,
         Failed,
+        Reclaimed,
     };
 
     enum class UserProcessLaunchError : Uint32 {
@@ -29,10 +30,11 @@ namespace Zos::Kernel::Processes {
     };
 
     /*
-     * Permanent ownership root for one isolated, single-threaded native
+     * Ownership root for one isolated, single-threaded native
      * process. Prepare() makes the process complete but not runnable, allowing
      * initial capabilities/state to be installed before Start() publishes its
-     * thread to the scheduler.
+     * thread to the scheduler. Storage must outlive retained process/thread
+     * references even after Reclaim() has withdrawn execution resources.
      */
     class UserProcessInstance final {
     public:
@@ -50,6 +52,11 @@ namespace Zos::Kernel::Processes {
         [[nodiscard]] UserProcessLaunchError Launch(ProcessId process_id, Scheduling::ThreadId thread_id, const Executables::ExecutableImageView& executable, const Executables::UserExecutableLoadOptions& load_options,
             Uint64 kernel_stack_pages, Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map, Scheduling::Scheduler& scheduler) noexcept;
 
+        // Prepared instances may be discarded; runnable instances may only
+        // be reclaimed after termination and after the owner finishes inspection.
+        [[nodiscard]] bool Reclaim() noexcept;
+        [[nodiscard]] bool ResourcesReclaimed() const noexcept { return m_Physical == nullptr && (m_State == UserProcessLaunchState::Failed || m_State == UserProcessLaunchState::Reclaimed); }
+
         [[nodiscard]] bool IsPrepared() const noexcept { return m_State == UserProcessLaunchState::Prepared; }
         [[nodiscard]] bool IsLaunched() const noexcept { return m_State == UserProcessLaunchState::Runnable; }
         [[nodiscard]] UserProcessLaunchState LaunchState() const noexcept { return m_State; }
@@ -66,8 +73,11 @@ namespace Zos::Kernel::Processes {
         [[nodiscard]] static const char* Describe(UserProcessLaunchError error) noexcept;
 
     private:
+        [[nodiscard]] UserProcessLaunchError Fail(UserProcessLaunchError error) noexcept;
+        [[nodiscard]] bool ReleaseResources() noexcept;
         static void ThreadEntry(void* context) noexcept;
 
+        Memory::PhysicalMemoryManager* m_Physical{};
         Process m_Process{};
         Scheduling::Thread m_Thread{};
         Executables::LoadedUserImage m_Image{};

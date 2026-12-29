@@ -1,4 +1,5 @@
 #include <Kernel/Architecture/AMD64/Paging.hpp>
+#include <Kernel/Diagnostics/Diagnostics.hpp>
 #include <Kernel/Architecture/AMD64/CPU.hpp>
 #include <Kernel/Architecture/AMD64/Instructions.hpp>
 
@@ -458,8 +459,8 @@ namespace Zos::Kernel::Architecture::AMD64 {
         PhysicalAddress root{};
         const PageMapInitializationError error = AllocateTable(root);
         if (error != PageMapInitializationError::Success) {
-            if (m_PermanentMetadata.Head != nullptr)
-                (void)DestroyMetadataPool(m_PermanentMetadata);
+            if (m_PermanentMetadata.Head != nullptr && !DestroyMetadataPool(m_PermanentMetadata))
+                Diagnostics::Fatal("Paging", "runtime metadata rollback failed");
 
             m_PhysicalMemory = nullptr;
             m_MetadataPromoted = false;
@@ -470,10 +471,35 @@ namespace Zos::Kernel::Architecture::AMD64 {
         }
 
         m_RootTable = root;
+        m_RuntimeOwned = true;
 
-        if (!Validate())
-            return PageMapInitializationError::MetadataAllocationFailed;
+        if (!Validate()) Diagnostics::Fatal("Paging", "new runtime root failed validation");
         return PageMapInitializationError::Success;
+    }
+
+    bool PageMap::DestroyRuntime() noexcept {
+        ScopedInterruptDisable guard{};
+        if (!m_RuntimeOwned || !IsInitialized() || IsActive() || m_SharingCount != 0 ||
+            m_UserMappings != 0 || !m_MetadataPromoted || !Validate()) return false;
+        // Only the allocation records owned by this root are released.
+        // Shared upper-half branches and mapped leaf backing belong elsewhere.
+        const PageMap* kernel = m_KernelPageMap;
+        if (kernel != nullptr && kernel->m_SharingCount == 0) return false;
+        m_RootTable = {};
+        while (m_TableRecords != nullptr)
+            if (!ReleaseTable(m_TableRecords->Address))
+                Diagnostics::Fatal("Paging", "runtime table release failed");
+        if (!DestroyMetadataPool(m_PermanentMetadata))
+            Diagnostics::Fatal("Paging", "runtime metadata release failed");
+        if (kernel != nullptr) --kernel->m_SharingCount;
+        m_KernelPageMap = nullptr;
+        m_RecycledTableRecords = nullptr;
+        m_PhysicalMemory = nullptr;
+        m_Statistics = {};
+        m_RuntimeOwned = false;
+        m_MetadataPromoted = false;
+        m_DirectMapAccess = false;
+        return true;
     }
 
     PageMapKernelMappingInstallError PageMap::InstallKernelMappingsFrom(const PageMap& kernel_page_map) noexcept {
@@ -482,7 +508,8 @@ namespace Zos::Kernel::Architecture::AMD64 {
         if (!IsInitialized() || !m_MetadataPromoted || !m_DirectMapAccess)
             return PageMapKernelMappingInstallError::NotInitialized;
 
-        if (&kernel_page_map == this || !kernel_page_map.IsInitialized() ||
+        if (!m_RuntimeOwned || &kernel_page_map == this || kernel_page_map.m_RuntimeOwned ||
+            kernel_page_map.m_SharingCount == MaximumValue || !kernel_page_map.IsInitialized() ||
             !kernel_page_map.IsMetadataPromoted() || !kernel_page_map.m_DirectMapAccess)
             return PageMapKernelMappingInstallError::InvalidSource;
 
@@ -502,6 +529,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
          * branch become visible to every process automatically.
          */
         m_KernelPageMap = &kernel_page_map;
+        ++kernel_page_map.m_SharingCount;
         for (Uint64 index = 256; index < EntriesPerTable; index++)
             destination_root[index] = source_root[index];
 
@@ -853,6 +881,11 @@ namespace Zos::Kernel::Architecture::AMD64 {
         if (pml4 == nullptr) return MappingError::CorruptPageTable;
 
         const bool user_mapping = HasAccess(options.Access, PageAccess::User);
+        // Published roots share the existing upper-half PDPTs. A new upper
+        // branch would not be visible through their private PML4s.
+        if (m_SharingCount != 0 && Pml4Index(virt_addr) >= 256 &&
+            ((pml4[Pml4Index(virt_addr)] & Present) == 0 || user_mapping))
+            return MappingError::InvalidVirtualAddress;
         TableResolution pdpt_resolution{};
         TableResolution pd_resolution{};
         TableResolution pt_resolution{};
@@ -888,6 +921,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
 
         leaf = (phys_addr.Value() & AddressMask) | LeafFlags(options);
         m_Statistics.MappedPages++;
+        if (user_mapping) ++m_UserMappings;
         if (IsActive()) InvalidatePage(virt_addr);
         return MappingError::Success;
     }
@@ -984,6 +1018,10 @@ namespace Zos::Kernel::Architecture::AMD64 {
         Entry& leaf = pt[PtIndex(virt_addr)];
         if ((leaf & Present) == 0) return MappingError::NotMapped;
 
+        if ((leaf & User) != 0) {
+            if (m_UserMappings == 0) return MappingError::CorruptPageTable;
+            --m_UserMappings;
+        }
         leaf = 0;
         if (IsActive()) InvalidatePage(virt_addr);
         if (m_Statistics.MappedPages != 0) m_Statistics.MappedPages--;
@@ -993,7 +1031,7 @@ namespace Zos::Kernel::Architecture::AMD64 {
             if (TableIsEmpty(pd)) {
                 pdpt_entry = 0;
                 if (!ReleaseTable(pd_address)) return MappingError::CorruptPageTable;
-                if (TableIsEmpty(pdpt)) {
+                if (TableIsEmpty(pdpt) && !(m_SharingCount != 0 && Pml4Index(virt_addr) >= 256)) {
                     pml4_entry = 0;
                     if (!ReleaseTable(pdpt_address)) return MappingError::CorruptPageTable;
                 }

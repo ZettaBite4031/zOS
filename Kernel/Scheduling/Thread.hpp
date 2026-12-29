@@ -79,6 +79,10 @@ namespace Zos::Kernel::Scheduling {
         [[nodiscard]] ThreadInitializationError InitializeKernel(ThreadId id, Processes::Process& owning_process, ThreadEntry entry, void* entry_context, Memory::PhysicalMemoryManager& physical_memory,
             Memory::VirtualAddressAllocator& virtual_addresses, Architecture::AMD64::PageMap& page_map, Uint64 stack_page_count) noexcept;
 
+        // Only a different running context may reclaim a terminated thread,
+        // or discard a prepared thread that has never entered a scheduler.
+        [[nodiscard]] bool ReclaimExecution() noexcept;
+
         [[nodiscard]] ThreadSwitchError SwitchTo(Thread& next) noexcept;
 
         [[nodiscard]] ThreadUserModeError ConfigureUserMode(Memory::VirtualAddress entry, Memory::VirtualAddress stack_top, Memory::VirtualAddress startup_data = {}) noexcept;

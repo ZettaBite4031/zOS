@@ -144,6 +144,8 @@ namespace Zos::Kernel::Services {
             Architecture::AMD64::PageMap& kernel_page_map, Scheduling::Scheduler& scheduler) noexcept;
 
         [[nodiscard]] ServiceManagerError Poll() noexcept;
+        // Call after observers have finished inspecting failed service memory.
+        void ReclaimFailed() noexcept;
 
         [[nodiscard]] ServiceManagerError GrantClientAccess(const Processes::Process& authority, ABI::ServiceId id, Processes::Process& client, Objects::Handle& request, Objects::Handle& reply) noexcept;
 

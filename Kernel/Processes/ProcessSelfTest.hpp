@@ -4,6 +4,7 @@
 #include <Kernel/Processes/Process.hpp>
 
 namespace Zos::Kernel::Processes::SelfTest {
+    void VerifyLifecycle(Memory::State& memory) noexcept;
     void VerifyKernelProcess(Process& process, Architecture::AMD64::PageMap& kernel_page_map) noexcept;
 
     /*

@@ -445,5 +445,8 @@ namespace Zos::Kernel::Tests::Integration::NativeUserspace {
         VerifyRing3(runtime);
         VerifySystemCalls(runtime, syscall_baseline);
         VerifyRuntimeExit(runtime, syscall_baseline);
+        if (!g_Fixture.Thread.ReclaimExecution() || !g_Fixture.Image.Release(*g_Fixture.Process.AddressSpace(), runtime.Memory.Physical) ||
+            !g_Fixture.Process.ReclaimAddressSpace())
+            Diagnostics::Fatal("Process", "first native process reclamation failed");
     }
 }

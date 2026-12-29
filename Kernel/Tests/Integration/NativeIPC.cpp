@@ -183,6 +183,9 @@ namespace Zos::Kernel::Tests::Integration::NativeIPC {
             g_Fixture.ReplyPort.ReferenceCount() != 0 || g_Fixture.Shared.ReferenceCount() != 0)
             Diagnostics::Fatal("IPC", "completed IPC fixture did not release its objects");
 
+        if (!g_Fixture.Client.Reclaim() ||
+            !g_Fixture.Server.Reclaim())
+            Diagnostics::Fatal("Process", "integration process reclamation failed");
         Diagnostics::Write("[zOS/IPC] Sender identity propagation verified.\n");
         Diagnostics::Write("[zOS/User] Native message round trip verified.\n");
         Diagnostics::Write("[zOS/IPC] Shared-section control/data plane verified.\n");

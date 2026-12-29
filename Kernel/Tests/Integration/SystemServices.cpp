@@ -204,6 +204,12 @@ namespace Zos::Kernel::Tests::Integration::SystemServices {
             !runtime.Services.Manager.Validate())
             Diagnostics::Fatal("Service", "healthy service did not survive peer failure");
 
+        if (!g_Fixture.Client.Reclaim())
+            Diagnostics::Fatal("Process", "integration process reclamation failed");
+        runtime.Services.Manager.ReclaimFailed();
+        if (probe->ProcessObject().AddressSpace() != nullptr || !probe->Failure().Valid ||
+            probe->State() != Services::ServiceState::Failed || !runtime.Services.Manager.Validate())
+            Diagnostics::Fatal("Service", "failed service teardown lost its supervision record");
         Diagnostics::Write("[zOS/Service] Unexpected service failure detected.\n");
         Diagnostics::Write("[zOS/Service] Failure isolation and supervision verified.\n");
         Diagnostics::Write("[zOS/Service] Native system service model verified.\n");

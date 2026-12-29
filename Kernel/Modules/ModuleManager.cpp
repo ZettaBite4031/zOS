@@ -6,6 +6,7 @@
 #include <Kernel/Support/Integer.hpp>
 #include <Kernel/Executables/UserExecutableLoader.hpp>
 #include <Kernel/Memory/Layout.hpp>
+#include <Kernel/Memory/PrivateBacking.hpp>
 #include <Kernel/Processes/Process.hpp>
 #include <Kernel/Runtime/New.hpp>
 
@@ -706,42 +707,19 @@ namespace Zos::Kernel::Modules {
     }
 
     ModuleLoadError ModuleManager::RollbackTo(Uint64 first_module) noexcept {
-        bool success = true;
-        bool bootstrap_unmapped = true;
-        if (!m_RuntimeBootstrap.IsNull() && m_Process->AddressSpace()->IsMapped(m_RuntimeBootstrap) &&
-            m_Process->AddressSpace()->UnmapPage(m_RuntimeBootstrap) != Architecture::AMD64::MappingError::Success) {
-            success = false;
-            bootstrap_unmapped = false;
+        auto& map = *m_Process->AddressSpace();
+        if (m_BootstrapReservation.IsValid()) {
+            ReleasePrivateBacking(map, *m_PhysicalMemory, m_BootstrapReservation.Span(), m_BootstrapBacking, m_Linked);
+            if (m_Addresses.Release(m_BootstrapReservation) != VirtualAllocationError::Success)
+                Diagnostics::Fatal("ZDL", "bootstrap reservation release failed");
         }
-
-        if (m_BootstrapBacking.IsValid() && bootstrap_unmapped &&
-            m_PhysicalMemory->Release(m_BootstrapBacking) != PhysicalAllocationError::Success)
-            success = false;
-
-        if (m_BootstrapReservation.IsValid() && bootstrap_unmapped &&
-            m_Addresses.Release(m_BootstrapReservation) != VirtualAllocationError::Success)
-            success = false;
-
-        if (bootstrap_unmapped) m_RuntimeBootstrap = {};
+        m_RuntimeBootstrap = {};
 
         while (m_ModuleCount > first_module) {
             LoadedModule& module = m_Modules[m_ModuleCount - 1];
             for (Uint64 index = module.SegmentCount; index != 0; index--) {
                 LoadedModuleSegment& segment = module.Segments[index - 1];
-                bool unmapped = true;
-                for (Uint64 page = 0; page < segment.Virtual.PageCount; page++) {
-                    const VirtualAddress address = segment.Virtual.Base + page * PageSize;
-                    if (m_Process->AddressSpace()->IsMapped(address) &&
-                        m_Process->AddressSpace()->UnmapPage(address) != Architecture::AMD64::MappingError::Success) {
-                        success = false;
-                        unmapped = false;
-                    }
-                }
-
-                if (segment.Backing.IsValid() && unmapped &&
-                    m_PhysicalMemory->Release(segment.Backing) != PhysicalAllocationError::Success)
-                    success = false;
-
+                ReleasePrivateBacking(map, *m_PhysicalMemory, segment.Virtual, segment.Backing, m_Linked);
                 segment.Virtual = {};
                 segment.Mapping = {};
                 segment.FileSize = 0;
@@ -749,7 +727,7 @@ namespace Zos::Kernel::Modules {
             }
 
             if (module.Reservation.IsValid() && m_Addresses.Release(module.Reservation) != VirtualAllocationError::Success)
-                success = false;
+                Diagnostics::Fatal("ZDL", "module reservation release failed");
 
             for (Uint64 index = 0; index < ABI::MaximumZdlNameBytes; index++)
                 module.Name[index] = '\0';
@@ -777,7 +755,20 @@ namespace Zos::Kernel::Modules {
         m_InitializerCount = 0;
         m_FinalizerCount = 0;
         m_Linked = false;
-        return success ? ModuleLoadError::Success : ModuleLoadError::RollbackFailed;
+        return ModuleLoadError::Success;
+    }
+
+    bool ModuleManager::Destroy() noexcept {
+        if (!IsInitialized() || m_Process->AddressSpace() == nullptr ||
+            m_Process->AddressSpace()->IsActive() || m_Process->State() != Processes::ProcessState::Terminated)
+            return false;
+        if (RollbackTo(0) != ModuleLoadError::Success || !m_Addresses.DestroyRuntime())
+            Diagnostics::Fatal("ZDL", "module teardown failed");
+        for (auto& initializer : m_Initializers) initializer = nullptr;
+        for (auto& finalizer : m_Finalizers) finalizer = nullptr;
+        m_Process = nullptr;
+        m_PhysicalMemory = nullptr;
+        return true;
     }
 
     ModuleLoadError ModuleManager::LinkExecutable(const ExecutableImageView& executable, const ModuleRepository& repository) noexcept {

@@ -399,6 +399,10 @@ namespace Zos::Kernel::Tests::Integration::ProcessSecurity {
             Require(healthy != nullptr && healthy->State() == Services::ServiceState::Running && healthy->ControlPort().MessageCount() == 0 &&
                 service->ControlPort().Id() != healthy->ControlPort().Id() && runtime.Services.Manager.PendingSupervisorMessages() == 0 && runtime.Services.Manager.Validate(), "hostile service disrupted a healthy peer");
 
+            runtime.Services.Manager.ReclaimFailed();
+            Require(service->ProcessObject().AddressSpace() == nullptr && service->Failure().Valid &&
+                service->State() == Services::ServiceState::Failed && runtime.Services.Manager.Validate(),
+                "hostile service teardown lost its supervision record");
             Diagnostics::Write("[zOS/Security] Hostile service isolation and bounded supervision verified.\n");
         }
     }
@@ -414,6 +418,15 @@ namespace Zos::Kernel::Tests::Integration::ProcessSecurity {
         RunFaultProbe(runtime, g_Fixture.AvxProbe, 26, Contract::Mode::AvxFault, UserFaultKind::InvalidOpcode, 6);
         RunFaultProbe(runtime, g_Fixture.ProtectionKeyProbe, 27, Contract::Mode::ProtectionKeyFault, UserFaultKind::InvalidOpcode, 6);
 
+        if (!g_Fixture.Client.Reclaim() ||
+            !g_Fixture.FloatingPeer.Reclaim() ||
+            !g_Fixture.DivideProbe.Reclaim() ||
+            !g_Fixture.AvxProbe.Reclaim() ||
+            !g_Fixture.ProtectionKeyProbe.Reclaim())
+            Diagnostics::Fatal("Process", "integration process reclamation failed");
+        if (!g_Fixture.Denied.DiscardUnstarted() || !g_Fixture.Denied.ReclaimAddressSpace() ||
+            !g_Fixture.Alternate.DiscardUnstarted() || !g_Fixture.Alternate.ReclaimAddressSpace())
+            Diagnostics::Fatal("Process", "security fixture reclamation failed");
         Diagnostics::Write("[zOS/Security] User CPU exceptions and unsupported AVX contained.\n");
         Diagnostics::Write("[zOS/Security] Process security foundation verified.\n");
     }

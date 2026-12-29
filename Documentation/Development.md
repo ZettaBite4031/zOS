@@ -134,3 +134,7 @@ python3 Tools/SourceAtlas.py --compare .zos/source-baseline.json
 ```
 
 Source Atlas distinguishes physical code/comment/blank lines, overlays mixed lines without double-counting, and groups by subsystem ownership. Counts are maintenance evidence, not a reason to split cohesive files or reward compressed code.
+
+### IV-E lifecycle regression
+
+Both profiles exercise prepared instance discard, malformed ELF rejection, and a late launch failure after loading an image. The test warms allocator metadata, then requires stable PMM allocation/free counts, heap live allocation counts/bytes, kernel VA reservation counts, and kernel page-map counts across repeated cycles. The Full profile additionally runs and reclaims multiple real ZDL-linked user processes and releases all completed integration instances after their final inspection. Both profiles require evidence of off-stack bootstrap reclamation before runtime completion. Run the acceptance matrix with `python3 Tools/Verify.py --mode Acceptance --tests Full Core`. Resource release does not imply service restart, dynamic unload, general process creation, or SMP safety.

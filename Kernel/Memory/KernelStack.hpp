@@ -30,6 +30,8 @@ namespace Zos::Kernel::Memory {
 
         [[nodiscard]] KernelStackInitializationError Initialize(PhysicalMemoryManager& physical_memory, VirtualAddressAllocator& virtual_addresses, Architecture::AMD64::PageMap& page_map, Uint64 usable_page_count) noexcept;
 
+        [[nodiscard]] bool Release() noexcept;
+
         [[nodiscard]] bool IsInitialized() const noexcept { return m_Initialized; }
         [[nodiscard]] VirtualSpan UsableSpan() const noexcept { return m_UsableSpan; }
         [[nodiscard]] VirtualAddress Bottom() const noexcept { return m_UsableSpan.Base; }
@@ -60,6 +62,9 @@ namespace Zos::Kernel::Memory {
     private:
         [[nodiscard]] bool RollbackInitialization(PhysicalMemoryManager& physical_memory, VirtualAddressAllocator& virtual_addresses, Architecture::AMD64::PageMap& page_map) noexcept;
 
+        PhysicalMemoryManager* m_Physical{};
+        VirtualAddressAllocator* m_Addresses{};
+        Architecture::AMD64::PageMap* m_PageMap{};
         PhysicalAllocation m_PhysicalBacking{};
         VirtualReservation m_VirtualReservation{};
         VirtualSpan m_UsableSpan{};

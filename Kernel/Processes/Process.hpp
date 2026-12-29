@@ -102,6 +102,11 @@ namespace Zos::Kernel::Processes {
         [[nodiscard]] bool BeginUserFaultTermination(Uint64 thread_id, const UserFault& fault) noexcept;
         [[nodiscard]] bool BeginNormalExit(Uint64 thread_id, Uint32 status) noexcept;
 
+        // The instance owner discards unpublished processes or reaps stopped
+        // ones only after the executable owner has withdrawn its mappings.
+        [[nodiscard]] bool DiscardUnstarted() noexcept;
+        [[nodiscard]] bool ReclaimAddressSpace() noexcept;
+
         [[nodiscard]] bool OwnsThread(const Scheduling::Thread& thread) const noexcept;
 
         [[nodiscard]] static const char* StateName(ProcessState state) noexcept;
@@ -115,6 +120,7 @@ namespace Zos::Kernel::Processes {
 
         void NotifyThreadTerminated(Scheduling::Thread& thread) noexcept;
         void AttachThread(Scheduling::Thread& thread) noexcept;
+        void DetachThread(Scheduling::Thread& thread) noexcept;
         void CloseMappingsForTermination() noexcept;
         void CloseHandlesForTermination() noexcept;
         void Print() const noexcept;

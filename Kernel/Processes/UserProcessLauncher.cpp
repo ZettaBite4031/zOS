@@ -15,36 +15,32 @@ namespace Zos::Kernel::Processes {
             !kernel_addresses.IsInitialized() || !kernel_page_map.IsInitialized() || !kernel_page_map.IsActive() || !heap.IsInitialized())
             return UserProcessLaunchError::InvalidDependency;
 
+        m_Physical = &physical_memory;
         m_State = UserProcessLaunchState::Preparing;
         const auto process_error = m_Process.InitializeIsolated(process_id, physical_memory, heap, kernel_page_map, service_id, authority);
         if (process_error != ProcessInitializationError::Success) {
-           m_State = UserProcessLaunchState::Failed;
-            return m_LastError = UserProcessLaunchError::ProcessInitializationFailed;
+            return Fail(UserProcessLaunchError::ProcessInitializationFailed);
         }
 
         const auto image_error = Executables::UserExecutableLoader::LoadStaticElf(executable.Data, executable.Size, m_Process, physical_memory, load_options, m_Image);
         if (image_error != Executables::UserExecutableLoadError::Success) {
-           m_State = UserProcessLaunchState::Failed;
-            return m_LastError = UserProcessLaunchError::ImageLoadFailed;
+            return Fail(UserProcessLaunchError::ImageLoadFailed);
         }
 
         const Modules::ModuleRepository empty_repository{};
         const auto module_error = m_Process.Modules().LinkExecutable(executable, modules == nullptr ? empty_repository : *modules);
         if (module_error != Modules::ModuleLoadError::Success) {
-            m_State = UserProcessLaunchState::Failed;
-            return m_LastError = UserProcessLaunchError::ModuleLinkFailed;
+            return Fail(UserProcessLaunchError::ModuleLinkFailed);
         }
 
         const auto thread_error = m_Thread.InitializeKernel(thread_id, m_Process, &ThreadEntry, this, physical_memory, kernel_addresses, kernel_page_map, kernel_stack_pages);
         if (thread_error != Scheduling::ThreadInitializationError::Success) {
-           m_State = UserProcessLaunchState::Failed;
-            return m_LastError = UserProcessLaunchError::ThreadInitializationFailed;
+            return Fail(UserProcessLaunchError::ThreadInitializationFailed);
         }
 
         const auto user_mode_error = m_Thread.ConfigureUserMode(m_Image.EntryPoint(), m_Image.StackTop(), m_Process.Modules().RuntimeBootstrap());
         if (user_mode_error != Scheduling::ThreadUserModeError::Success) {
-           m_State = UserProcessLaunchState::Failed;
-            return m_LastError = UserProcessLaunchError::UserModeConfigurationFailed;
+            return Fail(UserProcessLaunchError::UserModeConfigurationFailed);
         }
 
         m_State = UserProcessLaunchState::Prepared;
@@ -68,11 +64,11 @@ namespace Zos::Kernel::Processes {
             registration_error = scheduler.RegisterThread(m_Thread);
             if (registration_error == Scheduling::SchedulerRegistrationError::Success)
                m_State = UserProcessLaunchState::Runnable;
-            else m_State = UserProcessLaunchState::Failed;
+
         }
 
         if (registration_error != Scheduling::SchedulerRegistrationError::Success)
-            return m_LastError = UserProcessLaunchError::SchedulerRegistrationFailed;
+            return Fail(UserProcessLaunchError::SchedulerRegistrationFailed);
 
         m_LastError = UserProcessLaunchError::Success;
         return UserProcessLaunchError::Success;
@@ -82,7 +78,47 @@ namespace Zos::Kernel::Processes {
         Memory::PhysicalMemoryManager& physical_memory, Memory::KernelHeap& heap, Memory::VirtualAddressAllocator& kernel_addresses, Architecture::AMD64::PageMap& kernel_page_map, Scheduling::Scheduler& scheduler) noexcept {
         const UserProcessLaunchError prepare_error = Prepare(process_id, thread_id, executable, load_options, kernel_stack_pages, physical_memory, heap, kernel_addresses, kernel_page_map);
         if (prepare_error != UserProcessLaunchError::Success) return prepare_error;
-        return Start(scheduler);
+        const auto error = Start(scheduler);
+        if (error != UserProcessLaunchError::Success && IsPrepared()) return Fail(error);
+        return error;
+    }
+
+    bool UserProcessInstance::ReleaseResources() noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (m_Physical == nullptr) return false;
+        if (m_State == UserProcessLaunchState::Runnable &&
+            (m_Process.State() != ProcessState::Terminated ||
+             m_Thread.State() != Scheduling::ThreadState::Terminated)) return false;
+        if (m_Process.AddressSpace() != nullptr && m_Process.AddressSpace()->IsActive()) return false;
+
+        if (m_Thread.IsInitialized() && !m_Thread.ReclaimExecution())
+            Diagnostics::Fatal("Process", "main thread reclamation failed");
+        if (m_Process.IsInitialized() && m_Process.State() == ProcessState::Active &&
+            !m_Process.DiscardUnstarted())
+            Diagnostics::Fatal("Process", "prepared process discard failed");
+        if (m_Process.Modules().IsInitialized() && !m_Process.Modules().Destroy())
+            Diagnostics::Fatal("Process", "module reclamation failed");
+        if (m_Image.IsLoaded() && (m_Process.AddressSpace() == nullptr ||
+            !m_Image.Release(*m_Process.AddressSpace(), *m_Physical)))
+            Diagnostics::Fatal("Process", "image reclamation failed");
+        if (m_Process.AddressSpace() != nullptr && !m_Process.ReclaimAddressSpace())
+            Diagnostics::Fatal("Process", "address-space reclamation failed");
+        m_Physical = nullptr;
+        return true;
+    }
+
+    UserProcessLaunchError UserProcessInstance::Fail(UserProcessLaunchError error) noexcept {
+        if (!ReleaseResources()) Diagnostics::Fatal("Process", "launch transaction rollback failed");
+        m_State = UserProcessLaunchState::Failed;
+        return m_LastError = error;
+    }
+
+    bool UserProcessInstance::Reclaim() noexcept {
+        if (m_State != UserProcessLaunchState::Prepared && m_State != UserProcessLaunchState::Runnable)
+            return false;
+        if (!ReleaseResources()) return false;
+        m_State = UserProcessLaunchState::Reclaimed;
+        return true;
     }
 
     void UserProcessInstance::ThreadEntry(void* context) noexcept {

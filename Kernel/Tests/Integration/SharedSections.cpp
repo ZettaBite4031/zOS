@@ -232,6 +232,10 @@ namespace Zos::Kernel::Tests::Integration::SharedSections {
             !g_Fixture.Shared.Page(0).IsNull() || !g_Fixture.Scratch.Page(0).IsNull())
             Diagnostics::Fatal("Section", "section references or mappings leaked after process exit");
 
+        if (!g_Fixture.Producer.Reclaim() ||
+            !g_Fixture.Consumer.Reclaim() ||
+            !g_Fixture.ProtectionProbe.Reclaim())
+            Diagnostics::Fatal("Process", "integration process reclamation failed");
         Diagnostics::Write("[zOS/Section] Final view and handle release reclaimed backing.\n");
         Diagnostics::Write("[zOS/Memory] Section view protection verified.\n");
         Diagnostics::Write("[zOS/Memory] Process view cleanup verified.\n");
