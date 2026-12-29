@@ -1,21 +1,32 @@
 #include <Kernel/Devices/Resources.hpp>
 
 #include <Kernel/Diagnostics/Diagnostics.hpp>
+#include <Kernel/Architecture/AMD64/Instructions.hpp>
 
 namespace Zos::Kernel::Devices {
     using namespace Memory;
 
-    bool ResourceSession::Initialize(State& memory, const Device& device, const Time::MonotonicClock& clock, Platform::IOMMU::Remapper& iommu) noexcept {
-        if (m_Device != nullptr || !clock.IsInitialized() || !device.ResourcesReady() || !m_Configuration.Initialize(memory, device)) return false;
+    bool ResourceSession::Initialize(State& memory, Device& device, const Time::MonotonicClock& clock,
+        Platform::IOMMU::Remapper& iommu, Uint64 dma_limit, ABI::DriverDmaPolicy dma_policy, ABI::DriverDmaIdle idle, PhysicalAddress minimum_dma_backing) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (m_Access.Context != nullptr || !clock.IsInitialized() || (dma_limit == 0) != (idle == nullptr) ||
+            (dma_limit == 0 ? dma_policy != ABI::DriverDmaPolicy::None :
+                (!ValidDmaRequest(1, dma_limit) || (dma_policy != ABI::DriverDmaPolicy::TranslatedOnly &&
+                    dma_policy != ABI::DriverDmaPolicy::AllowUntranslated))) ||
+            !device.m_Lifecycle.Claim(this)) return false;
+        if (!m_Configuration.Initialize(memory, device)) {
+            if (!device.m_Lifecycle.Release(this)) Diagnostics::Fatal("Devices", "Lease claim rollback failed");
+            return false;
+        }
         m_Memory = &memory;
         m_Device = &device;
         m_Clock = &clock;
         m_Iommu = &iommu;
-        return true;
-    }
-
-    ABI::DeviceResources ResourceSession::Interface() noexcept {
-        return {
+        m_DmaLimit = dma_limit;
+        m_DmaPolicy = dma_policy;
+        m_DmaIdle = idle;
+        m_MinimumDmaBacking = minimum_dma_backing;
+        m_Access = {
             .Context = this,
             .Query = [](void* context, Uint32 index, ABI::ResourceInformation* resource) noexcept {
                 return context != nullptr && resource != nullptr && static_cast<ResourceSession*>(context)->Query(index, *resource);
@@ -42,19 +53,24 @@ namespace Zos::Kernel::Devices {
                 return context != nullptr && static_cast<ResourceSession*>(context)->ReleaseDMA();
             },
             .Milliseconds = [](void* context) noexcept -> Uint64 {
+                Architecture::AMD64::ScopedInterruptDisable guard{};
                 const auto* session = static_cast<ResourceSession*>(context);
                 return session != nullptr && session->m_Clock != nullptr ? session->m_Clock->Milliseconds() : 0;
             },
         };
+        return true;
     }
 
     bool ResourceSession::Query(Uint32 index, ABI::ResourceInformation& resource) const noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        resource = {};
         if (m_Device == nullptr || index >= 6 || m_Device->Resource(index).Type == ABI::ResourceType::None) return false;
         resource = m_Device->Resource(index);
         return true;
     }
 
     bool ResourceSession::Acquire(Uint32 index) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
         ABI::ResourceInformation resource{};
         if (m_Mapping.IsMapped() || !Query(index, resource) || !Platform::PCI::IsMemory(resource) ||
             resource.Base == 0 || resource.Length > 1024 * 1024) return false;
@@ -74,7 +90,8 @@ namespace Zos::Kernel::Devices {
     }
 
     bool ResourceSession::Read(Uint64 offset, Uint32 width, Uint32& value) const noexcept {
-        if (!m_Mapping.IsMapped() || !Platform::PCI::ValidRegisterAccess(m_Resource.Length, offset, width) ||
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!IsOpen() || !m_Mapping.IsMapped() || !Platform::PCI::ValidRegisterAccess(m_Resource.Length, offset, width) ||
             (m_Resource.Base + offset) % width != 0) return false;
         const Uint64 address = (m_RegisterBase + offset).Value();
         switch (width) {
@@ -87,7 +104,8 @@ namespace Zos::Kernel::Devices {
     }
 
     bool ResourceSession::Write(Uint64 offset, Uint32 width, Uint32 value) const noexcept {
-        if (!m_Mapping.IsMapped() || !Platform::PCI::ValidRegisterAccess(m_Resource.Length, offset, width) ||
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!IsOpen() || !m_Mapping.IsMapped() || !Platform::PCI::ValidRegisterAccess(m_Resource.Length, offset, width) ||
             (m_Resource.Base + offset) % width != 0) return false;
         const Uint64 address = (m_RegisterBase + offset).Value();
         switch (width) {
@@ -100,6 +118,7 @@ namespace Zos::Kernel::Devices {
     }
 
     bool ResourceSession::Release() noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
         if (!m_Mapping.IsMapped() || m_BusMaster || m_Dma.IsAllocated()) return false;
         if (!m_Configuration.SetMemoryDecode(false) || m_Mapping.Release() != MmioMappingError::Success)
             Diagnostics::Fatal("Devices", "Resource release failed");
@@ -109,39 +128,50 @@ namespace Zos::Kernel::Devices {
     }
 
     bool ResourceSession::Close() noexcept {
-        if (m_Device == nullptr) return false;
-        if (m_BusMaster) Diagnostics::Fatal("DMA", "Driver returned with bus mastering enabled");
-        const bool dma_leaked = m_Dma.IsAllocated();
-        if (dma_leaked && !ReleaseDMA()) return false;
-        const bool leaked = m_Mapping.IsMapped();
-        if (leaked && !Release()) return false;
-        const bool closed = m_Configuration.Close();
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!IsOpen() || m_Device->State() == DeviceState::Bound) return false;
+        // A timeout is not proof of quiescence. Never release backing or a
+        // translation while the device may still be using it.
+        if (m_BusMaster && !SetBusMaster(false))
+            Diagnostics::Fatal("DMA", "Cannot establish device quiescence; backing retained");
+        if (m_Dma.IsAllocated() && !ReleaseDMA()) Diagnostics::Fatal("Devices", "DMA rollback failed");
+        if (m_Mapping.IsMapped() && !Release()) Diagnostics::Fatal("Devices", "MMIO rollback failed");
+        if (!m_Configuration.Close()) Diagnostics::Fatal("Devices", "Configuration rollback failed");
+        if (!m_Device->m_Lifecycle.Release(this)) Diagnostics::Fatal("Devices", "Lease release failed");
         m_Device = nullptr;
         m_Memory = nullptr;
         m_Clock = nullptr;
         m_Iommu = nullptr;
-        return closed && !leaked && !dma_leaked;
+        m_DmaLimit = 0;
+        m_DmaPolicy = ABI::DriverDmaPolicy::None;
+        m_DmaIdle = nullptr;
+        m_MinimumDmaBacking = {};
+        // Keep the table itself intact at its stable address. Stale callbacks
+        // reject because the lease is closed; sessions are not recycled.
+        return true;
     }
 
     bool ResourceSession::AllocateDMA(Uint32 pages, Uint64 maximum_address, ABI::DmaBuffer& buffer) noexcept {
-        if (m_Device == nullptr || !m_Mapping.IsMapped() || m_BusMaster) return false;
-        const auto& info = m_Device->Information();
-        // DMA remains restricted to the admitted EDU fixtures.
-        if (info.VendorId != 0x1234 || info.DeviceId != 0x11E8 || maximum_address > 0x0FFFFFFF) return false;
-        return m_Dma.Allocate(*m_Memory, *m_Iommu, *m_Device, pages, maximum_address, buffer);
+        Architecture::AMD64::ScopedInterruptDisable guard{};
+        if (!IsOpen() || !m_Mapping.IsMapped() || m_BusMaster || m_DmaLimit == 0 ||
+            maximum_address > m_DmaLimit || (!m_Iommu->IsActive() &&
+                m_DmaPolicy != ABI::DriverDmaPolicy::AllowUntranslated)) return false;
+        return m_Dma.Allocate(*m_Memory, *m_Iommu, *m_Device, pages, maximum_address, buffer, m_MinimumDmaBacking);
     }
 
     bool ResourceSession::SetBusMaster(bool enabled) noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
         if (!m_Dma.IsAllocated() || !m_Mapping.IsMapped() || m_BusMaster == enabled) return false;
-        // The driver must observe completion before surrendering DMA ownership.
-        Uint32 command{};
-        if (!Read(0x98, 4, command) || (command & 1) != 0) return false;
+        // Device-specific idleness is the validated driver callback, not a
+        // PCI-wide register convention. It must not recurse into SetBusMaster.
+        if (m_DmaIdle == nullptr || !m_DmaIdle(&m_Access)) return false;
         if (!m_Configuration.SetBusMaster(enabled)) Diagnostics::Fatal("DMA", "PCI bus master transition failed");
         m_BusMaster = enabled;
         return true;
     }
 
     bool ResourceSession::ReleaseDMA() noexcept {
+        Architecture::AMD64::ScopedInterruptDisable guard{};
         if (m_Memory == nullptr || m_BusMaster) return false;
         return m_Dma.Release(*m_Memory);
     }

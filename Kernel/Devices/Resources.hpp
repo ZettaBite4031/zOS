@@ -5,11 +5,20 @@
 #include <Kernel/Time/Clock.hpp>
 
 namespace Zos::Kernel::Devices {
-    // A synchronous resource lease. No raw register pointer crosses the driver ABI.
+    // Permanent per-binding lease. No raw register pointer crosses the driver ABI.
+    // Close is a pre-publication rollback operation, not runtime detach.
     class ResourceSession final {
     public:
-        [[nodiscard]] bool Initialize(Memory::State& memory, const Device& device, const Time::MonotonicClock& clock, Platform::IOMMU::Remapper& iommu) noexcept;
-        [[nodiscard]] ABI::DeviceResources Interface() noexcept;
+        ResourceSession() noexcept = default;
+        ResourceSession(const ResourceSession&) = delete;
+        ResourceSession& operator=(const ResourceSession&) = delete;
+
+        [[nodiscard]] bool Initialize(Memory::State& memory, Device& device, const Time::MonotonicClock& clock, Platform::IOMMU::Remapper& iommu,
+            Uint64 dma_limit, ABI::DriverDmaPolicy dma_policy, ABI::DriverDmaIdle idle, Memory::PhysicalAddress minimum_dma_backing = {}) noexcept;
+        [[nodiscard]] const ABI::DeviceResources& Interface() const noexcept { return m_Access; }
+        [[nodiscard]] bool IsOpen() const noexcept { return m_Device != nullptr; }
+        [[nodiscard]] bool HasMapping() const noexcept { return m_Mapping.IsMapped(); }
+        [[nodiscard]] bool HasDMA() const noexcept { return m_Dma.IsAllocated(); }
         [[nodiscard]] bool Close() noexcept;
 
     private:
@@ -23,7 +32,12 @@ namespace Zos::Kernel::Devices {
         [[nodiscard]] bool ReleaseDMA() noexcept;
 
         Memory::State* m_Memory{};
-        const Device* m_Device{};
+        Device* m_Device{};
+        ABI::DeviceResources m_Access{};
+        Uint64 m_DmaLimit{};
+        ABI::DriverDmaPolicy m_DmaPolicy{};
+        ABI::DriverDmaIdle m_DmaIdle{};
+        Memory::PhysicalAddress m_MinimumDmaBacking{};
         Platform::PCI::ResourceConfiguration m_Configuration{};
         Memory::MmioMapping m_Mapping{};
         ABI::ResourceInformation m_Resource{};

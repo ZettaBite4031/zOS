@@ -32,6 +32,9 @@ def main() -> int:
             interfaces = Path(temporary) / f"interfaces{optimization}"
             subprocess.run([*command, str(ROOT / "Tools/Tests/InterfaceContracts.cpp"), "-o", str(interfaces)], check=True)
             subprocess.run([str(interfaces)], check=True)
+            lifecycle = Path(temporary) / f"lifecycle{optimization}"
+            subprocess.run([*command, str(ROOT / "Tools/Tests/DriverLifecycle.cpp"), "-o", str(lifecycle)], check=True)
+            subprocess.run([str(lifecycle)], check=True)
     return 0
 
 

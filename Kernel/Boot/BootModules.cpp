@@ -10,6 +10,10 @@
 #if ZOS_INTEGRATION_TESTS
 namespace Zos::Kernel::Tests::Integration {
     void VerifyDeviceInterfaces(const Devices::DeviceManager&) noexcept;
+    void VerifyDriverAdmission(Memory::State&, const ::Zos::Boot::BootPackage&) noexcept;
+    void VerifyResourceRollback(Memory::State&, Devices::DeviceManager&, const Time::MonotonicClock&, Platform::IOMMU::Remapper&) noexcept;
+    void VerifyDmaIsolation(Memory::State&, Devices::DeviceManager&, const Time::MonotonicClock&, Platform::IOMMU::Remapper&) noexcept;
+    void VerifyDriverLifecycle(const Drivers::DriverRegistry&, const Devices::DeviceManager&, const Platform::IOMMU::Remapper&) noexcept;
 }
 #endif
 
@@ -47,11 +51,22 @@ namespace Zos::Kernel::Boot {
             Diagnostics::Write("\n");
 
 #if ZOS_INTEGRATION_TESTS
-            Require(package.Count() == 4, "Unexpected Full boot module count.");
-#else
-            Require(package.Count() == 0, "Unexpected Core boot module count.");
+            Tests::Integration::VerifyDriverAdmission(memory, package);
 #endif
-            drivers.Initialize(memory, devices, package, clock, iommu);
+            Require(drivers.Prepare(memory, devices, package), "Invalid driver catalog or dependency graph.");
+#if ZOS_INTEGRATION_TESTS
+            if (iommu.IsActive()) Tests::Integration::VerifyDmaIsolation(memory, devices, clock, iommu);
+            Tests::Integration::VerifyResourceRollback(memory, devices, clock, iommu);
+#endif
+            drivers.BindDevices(memory, devices, clock, iommu);
+#if ZOS_INTEGRATION_TESTS
+            Tests::Integration::VerifyDriverLifecycle(drivers, devices, iommu);
+#else
+            if (drivers.Count() == 0) Diagnostics::Write("[zOS/Drivers] Core profile: no boot drivers selected.\n");
+            bool bound{};
+            for (Uint32 i = 0; i < devices.Count(); ++i) bound |= devices.At(i).Driver() != 0;
+            if (!bound) Diagnostics::Write("[zOS/Devices] Core profile: no device interfaces published.\n");
+#endif
         }
 
         const Uint64 free_pages = memory.Physical.Statistics().FreePages;
@@ -77,6 +92,7 @@ namespace Zos::Kernel::Boot {
         for (Uint64 i = 0; i < span.SizeBytes(); i++) bytes[i] = 0;
         Require(drivers.VerifyLoadedProbes(devices), "Driver depends on reclaimed package bytes.");
         Tests::Integration::VerifyDeviceInterfaces(devices);
+        Diagnostics::Write("[zOS/IV-H] Driver lifecycle and persistent device ownership verified.\n");
         Require(memory.Physical.Release(reused) == PhysicalAllocationError::Success, "Package reuse probe leaked memory.");
 #endif
 

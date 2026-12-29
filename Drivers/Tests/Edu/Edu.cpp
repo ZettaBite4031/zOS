@@ -9,6 +9,9 @@ namespace {
         .Match = DriverMatch::PciId,
         .VendorId = 0x1234,
         .DeviceId = 0x11E8,
+        .Resources = DriverResources::IdlePciEndpoint,
+        .DmaPolicy = DriverDmaPolicy::AllowUntranslated,
+        .DmaAddressLimit = 0x0FFFFFFF,
     };
 
     unsigned long long g_Devices[8]{};
@@ -125,6 +128,17 @@ namespace {
             context <= sizeof(g_Devices) / sizeof(g_Devices[0]) && g_Devices[context - 1] == device->ObjectId;
     }
 
+    bool RemoveDevice(const PciDeviceInformation* device, unsigned long long context) noexcept {
+        if (!ProbeDevice(device, context)) return false;
+        g_Devices[context - 1] = 0;
+        return true;
+    }
+
+    bool DmaIdle(const DeviceResources* resources) noexcept {
+        unsigned int command{};
+        return resources != nullptr && resources->Read(resources->Context, 0x98, 4, &command) && (command & 1) == 0;
+    }
+
     bool QueryDiagnostic(unsigned long long context, DiagnosticInformation* result) noexcept {
         if (result == nullptr || context == 0 || context > sizeof(g_Devices) / sizeof(g_Devices[0]) ||
             g_Devices[context - 1] == 0) return false;
@@ -142,7 +156,7 @@ namespace {
         interfaces->Entries[0].Header.Type = DeviceInterfaceType::Diagnostic;
         interfaces->Entries[0].Header.Version = DiagnosticInterfaceVersion;
         interfaces->Entries[0].Header.Size = sizeof(DeviceInterface);
-        interfaces->Entries[0].QueryDiagnostic = g_QueryDiagnostic;
+        interfaces->Entries[0].Diagnostic.Query = g_QueryDiagnostic;
         interfaces->Count = 1;
         return true;
     }
@@ -151,6 +165,8 @@ namespace {
     DriverAddDevice volatile g_AddDevice{ &AddDevice };
     DriverProbeDevice volatile g_ProbeDevice{ &ProbeDevice };
     DriverDescribeDevice volatile g_DescribeDevice{ &DescribeDevice };
+    DriverRemoveDevice volatile g_RemoveDevice{ &RemoveDevice };
+    DriverDmaIdle volatile g_DmaIdle{ &DmaIdle };
 }
 
 extern "C" Zos::ABI::DriverStatus DriverEntry(const Zos::ABI::DriverContext* context, Zos::ABI::DriverInterface* interface) noexcept {
@@ -166,6 +182,8 @@ extern "C" Zos::ABI::DriverStatus DriverEntry(const Zos::ABI::DriverContext* con
     interface->AddDevice = g_AddDevice;
     interface->ProbeDevice = g_ProbeDevice;
     interface->DescribeDevice = g_DescribeDevice;
+    interface->RemoveDevice = g_RemoveDevice;
+    interface->DmaIdle = g_DmaIdle;
 
     return DriverStatus::Success;
 }

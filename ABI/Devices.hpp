@@ -27,10 +27,15 @@ namespace Zos::ABI {
 
     using DeviceDiagnosticQuery = bool(*)(unsigned long long, DiagnosticInformation*) noexcept;
 
+    struct DiagnosticOperationsV1 final {
+        DeviceDiagnosticQuery Query{};
+    };
+
     // Only Diagnostic v1 has an operation contract in this ABI.
+    // The tagged envelope is validated before the typed payload is dispatched.
     struct DeviceInterface final {
         DeviceInterfaceHeader Header{};
-        DeviceDiagnosticQuery QueryDiagnostic{};
+        DiagnosticOperationsV1 Diagnostic{};
     };
 
     inline constexpr unsigned int MaximumDeviceInterfaces{ 4 };

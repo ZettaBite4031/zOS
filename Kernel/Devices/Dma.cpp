@@ -13,12 +13,11 @@ namespace Zos::Kernel::Devices {
         }
     }
 
-    bool DmaAllocation::Allocate(State& memory, Platform::IOMMU::Remapper& iommu, const Device& device, Uint32 pages, Uint64 maximum_address, ABI::DmaBuffer& buffer) noexcept {
+    bool DmaAllocation::Allocate(State& memory, Platform::IOMMU::Remapper& iommu, const Device& device, Uint32 pages, Uint64 maximum_address, ABI::DmaBuffer& buffer, PhysicalAddress minimum_backing) noexcept {
         if (IsAllocated() || !ValidDmaRequest(pages, maximum_address)) return false;
         PhysicalAllocationConstraints constraints{};
         constraints.MaximumAddress = PhysicalAddress(iommu.IsActive() ? Dma32AddressLimit : maximum_address);
-        // Exercise translation beyond EDU's physical address mask in the Q35 fixture.
-        if (iommu.IsActive()) constraints.MinimumAddress = PhysicalAddress(0x10000000);
+        if (!minimum_backing.IsNull()) constraints.MinimumAddress = minimum_backing;
         if (memory.Physical.AllocateContiguous(pages, m_Backing, constraints) != PhysicalAllocationError::Success)
             return false;
 

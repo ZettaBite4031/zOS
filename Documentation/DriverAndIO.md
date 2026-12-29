@@ -1,6 +1,19 @@
 # Driver, Storage, Networking, and Graphics Direction
 
-This document records long-term driver and I/O decisions. Most of this infrastructure does not exist yet.
+This document records the current boot-driver contract and long-term driver and I/O decisions. Most general-purpose I/O infrastructure is still planned.
+
+## Implemented boot-driver lifecycle (IV-H)
+
+Native ABI v6 SYS drivers are authenticated boot-package members, not a security sandbox. The registry copies catalog descriptors before reclaiming package storage. Selection precedes dependency-ordered activation: catalogued images become loading and active, failed, or dependency-failed. Unselected images remain catalogued. Invalid catalog/dependency graphs still reject the package; an ordinary driver entry or device binding rejection does not terminate unrelated bindings.
+
+A device progresses from discovered to resources-ready, binding, and bound, or to a terminal failed state with a reason. Publication occurs only after AddDevice, optional instance probe, typed interface validation, and acquisition of the exclusive resource lease. On failure after successful AddDevice, RemoveDevice must retire the private driver instance before the kernel closes the lease. Rejected AddDevice returns zero context. If teardown cannot establish DMA quiescence or revoke resources, the kernel halts rather than releasing possibly live backing.
+
+Each immutable device-manager slot has a stable registry-owned ResourceSession and callback table. Drivers may retain the table for the entire bound lifetime. MMIO, configuration ownership, and coherent DMA backing can persist across callbacks; an individual driver may also release its BAR or DMA allocation early. Resource callbacks serialize mutations under the existing BSP interrupt-exclusion contract. No general runtime detach/unload, hotplug, concurrent I/O, or reference-draining interface revocation is implemented yet; bound leases and images are permanent for this boot.
+
+Only a trusted driver explicitly declaring `IdlePciEndpoint` admits destructive BAR sizing and PCI command-register custody. This declaration is a contract that the endpoint is idle and no other firmware/OS owner remains; it is not proof of hardware quiescence or a complete PCI resource allocator. No vendor/product IDs are embedded in the operational resource lease. DMA admission is explicit: a descriptor supplies the address limit, translation policy, and a verified executable DmaIdle callback. Physical DMA without remapping requires the separate AllowUntranslated opt-in. Disabling bus mastering requires the device-specific idle callback, and revocation precedes backing release. The current VT-d implementation still admits only the controlled root-bus fixture domains, and allocation supports a single bounded DMA buffer and BAR mapping per lease.
+
+Diagnostic v1 has its own typed operation payload; block, network and graphics interface IDs do not imply usable contracts. The Full suite exercises rejection rollback, duplicate lease denial, translated DMA isolation, and a PCI test driver that retains BAR access and queries it after the original package pages are overwritten. Core omits these fixtures. IV-I will generalize DMA/IOMMU ownership, interrupts and asynchronous request semantics.
+
 
 The current native process/object/service foundation is through Step 26 and the Era III cleanup. Future work described here must preserve the [security contract](Security.md) and satisfy the [module admission/ABI contract](Modules.md) where relevant. Caller identity comes from kernel execution context, and translation or driver metadata grants no implicit authority.
 

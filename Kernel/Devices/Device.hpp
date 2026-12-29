@@ -4,10 +4,13 @@
 #include <Kernel/Objects/Object.hpp>
 #include <Kernel/Memory/Memory.hpp>
 #include <Kernel/Devices/Interfaces.hpp>
+#include <Kernel/Devices/Lifecycle.hpp>
 
 namespace Zos::Kernel::Drivers { class DriverRegistry; }
 
 namespace Zos::Kernel::Devices {
+    class ResourceSession;
+
     class Device final : public Objects::Object {
     public:
         [[nodiscard]] bool Initialize(const ABI::PciDeviceInformation& information, Objects::ObjectId parent, Memory::PhysicalAddress configuration, Memory::PhysicalSpan ecam) noexcept {
@@ -24,13 +27,15 @@ namespace Zos::Kernel::Devices {
         [[nodiscard]] Objects::ObjectId Parent() const noexcept { return m_Parent; }
         [[nodiscard]] Memory::PhysicalAddress Configuration() const noexcept { return m_Configuration; }
         [[nodiscard]] Memory::PhysicalSpan Ecam() const noexcept { return m_Ecam; }
-        [[nodiscard]] bool ResourcesReady() const noexcept { return m_ResourcesReady; }
+        [[nodiscard]] bool ResourcesReady() const noexcept { return m_Lifecycle.ResourcesReady(); }
+        [[nodiscard]] DeviceState State() const noexcept { return m_Lifecycle.State(); }
+        [[nodiscard]] DeviceFailure Failure() const noexcept { return m_Lifecycle.Failure(); }
+        [[nodiscard]] bool HasResourceLease() const noexcept { return m_Lifecycle.HasLease(); }
         [[nodiscard]] const ABI::ResourceInformation& Resource(Uint32 index) const noexcept { return m_Resources[index]; }
 
         [[nodiscard]] bool SetResources(const ABI::ResourceInformation (&resources)[6]) noexcept {
-            if (!IsObjectInitialized() || m_ResourcesReady || m_Driver != 0) return false;
+            if (!IsObjectInitialized() || !m_Lifecycle.Prepare()) return false;
             for (Uint32 i = 0; i < 6; i++) m_Resources[i] = resources[i];
-            m_ResourcesReady = true;
             return true;
         }
 
@@ -39,17 +44,19 @@ namespace Zos::Kernel::Devices {
 
         [[nodiscard]] InterfaceError QueryInterface(ABI::DeviceInterfaceType type, unsigned int version, const ABI::DeviceInterface*& result) const noexcept {
             result = nullptr;
-            if (m_Driver == 0) return InterfaceError::NotBound;
+            if (State() != DeviceState::Bound) return InterfaceError::NotBound;
             return FindInterface(m_Interfaces, type, version, result);
         }
 
     private:
         friend class Drivers::DriverRegistry;
+        friend class ResourceSession;
 
         // Called during serialized boot, after the owning DriverImage validates the callbacks.
         [[nodiscard]] bool Bind(Objects::ObjectId driver, unsigned long long context, const ABI::DeviceInterfaceSet& interfaces) noexcept {
-            if (!IsObjectInitialized() || !m_ResourcesReady || m_Driver != 0 || driver == 0 ||
-                !ValidateInterfaces(interfaces, [](ABI::DeviceDiagnosticQuery) noexcept { return true; })) return false;
+            if (!IsObjectInitialized() || m_Driver != 0 || driver == 0 || context == 0 ||
+                !ValidateInterfaces(interfaces, [](ABI::DeviceDiagnosticQuery) noexcept { return true; }) ||
+                !m_Lifecycle.Publish()) return false;
             m_Interfaces = interfaces;
             m_DriverContext = context;
             m_Driver = driver;
@@ -61,7 +68,7 @@ namespace Zos::Kernel::Devices {
         Memory::PhysicalAddress m_Configuration{};
         Memory::PhysicalSpan m_Ecam{};
         ABI::ResourceInformation m_Resources[6]{};
-        bool m_ResourcesReady{};
+        DeviceLifecycle m_Lifecycle{};
         Objects::ObjectId m_Driver{};
         unsigned long long m_DriverContext{};
         ABI::DeviceInterfaceSet m_Interfaces{};

@@ -5,7 +5,7 @@
 namespace Zos::ABI {
     inline constexpr unsigned long long DriverMagic{ 0x5A4F535359533031ULL };
     inline constexpr unsigned int DriverDescriptorProgramType{ 0x6F5A4F53 };
-    inline constexpr unsigned int DriverAbiVersion{ 5 };
+    inline constexpr unsigned int DriverAbiVersion{ 6 };
     inline constexpr unsigned long long DriverProbeValue{ 0x5A4F53535953ULL };
 
     enum class DriverMatch : unsigned int {
@@ -13,6 +13,12 @@ namespace Zos::ABI {
         PciId,
         PciClass,
     };
+
+    // The authenticated driver explicitly admits an exclusive, idle PCI endpoint
+    // for BAR sizing and command-register ownership during boot.
+    enum class DriverResources : unsigned int { None, IdlePciEndpoint };
+    // Physical DMA without remapping is an explicit trusted boot-driver opt-in.
+    enum class DriverDmaPolicy : unsigned int { None, TranslatedOnly, AllowUntranslated };
 
     struct DriverDescriptor final {
         unsigned long long Magic{ DriverMagic };
@@ -27,6 +33,9 @@ namespace Zos::ABI {
         unsigned char Subclass{};
         unsigned char ProgrammingInterface{};
         unsigned char Reserved[5]{};
+        DriverResources Resources{};
+        DriverDmaPolicy DmaPolicy{};
+        unsigned long long DmaAddressLimit{};
     };
 
     enum class DriverStatus : unsigned int {
@@ -71,7 +80,8 @@ namespace Zos::ABI {
         unsigned long long Length{};
     };
 
-    // Borrowed for the synchronous AddDevice call only.
+    // Stable for the binding lifetime; callbacks reject closed leases.
+    // The kernel owns the table and its context; drivers must not mutate either.
     struct DeviceResources final {
         void* Context{};
         bool (*Query)(void*, unsigned int, ResourceInformation*) noexcept{};
@@ -88,6 +98,11 @@ namespace Zos::ABI {
     using DriverLog = bool(*)(const char*) noexcept;
     using DriverProbe = unsigned long long (*)() noexcept;
     using DriverAddDevice = DriverStatus (*)(const PciDeviceInformation*, const DeviceResources*, unsigned long long*) noexcept;
+    // Success publishes a context. Rejection leaves no driver-private instance
+    // and returns zero context. RemoveDevice quiesces/releases a successful
+    // instance before the kernel withdraws the lease on binding rollback.
+    using DriverRemoveDevice = bool (*)(const PciDeviceInformation*, unsigned long long) noexcept;
+    using DriverDmaIdle = bool (*)(const DeviceResources*) noexcept;
     using DriverProbeDevice = bool (*)(const PciDeviceInformation*, unsigned long long) noexcept;
     using DriverDescribeDevice = bool (*)(const PciDeviceInformation*, unsigned long long, DeviceInterfaceSet*) noexcept;
 
@@ -104,15 +119,17 @@ namespace Zos::ABI {
         DriverAddDevice AddDevice{};
         DriverProbeDevice ProbeDevice{};
         DriverDescribeDevice DescribeDevice{};
+        DriverRemoveDevice RemoveDevice{};
+        DriverDmaIdle DmaIdle{};
     };
 
     using DriverEntry =  DriverStatus (*)(const DriverContext*, DriverInterface*) noexcept;
 
-    static_assert(sizeof(DriverDescriptor) == 96);
+    static_assert(sizeof(DriverDescriptor) == 112);
     static_assert(sizeof(PciDeviceInformation) == 48);
     static_assert(sizeof(ResourceInformation) == 24);
     static_assert(sizeof(DmaBuffer) == 24);
     static_assert(sizeof(DeviceResources) == 80);
     static_assert(sizeof(DriverContext) == 16);
-    static_assert(sizeof(DriverInterface) == 40);
+    static_assert(sizeof(DriverInterface) == 56);
 }

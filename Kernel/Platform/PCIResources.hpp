@@ -49,7 +49,8 @@ namespace Zos::Kernel::Platform::PCI {
         return base <= other ? other - base < length : base - other < other_length;
     }
 
-    // Only the explicitly supported, idle QEMU test endpoints may be sized in 31A.
+    // The registry must admit exclusive ownership of an idle endpoint before
+    // probing BARs or modifying command bits. This is not general PCI enumeration.
     class ResourceConfiguration final {
     public:
         [[nodiscard]] bool Initialize(Memory::State& memory, const Devices::Device& device) noexcept;

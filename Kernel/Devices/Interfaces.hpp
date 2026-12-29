@@ -19,7 +19,7 @@ namespace Zos::Kernel::Devices {
             const auto& entry = interfaces.Entries[i];
             if (entry.Header.Type != ABI::DeviceInterfaceType::Diagnostic ||
                 entry.Header.Version != ABI::DiagnosticInterfaceVersion || entry.Header.Size != sizeof(entry) ||
-                entry.QueryDiagnostic == nullptr || !executable(entry.QueryDiagnostic)) return false;
+                entry.Diagnostic.Query == nullptr || !executable(entry.Diagnostic.Query)) return false;
 
             for (unsigned int j = 0; j < i; j++)
                 if (interfaces.Entries[j].Header.Type == entry.Header.Type) return false;
@@ -47,8 +47,8 @@ namespace Zos::Kernel::Devices {
         ABI::DiagnosticInformation information;
         if (interface.Header.Type != ABI::DeviceInterfaceType::Diagnostic ||
             interface.Header.Version != ABI::DiagnosticInterfaceVersion || interface.Header.Size != sizeof(interface) ||
-            interface.QueryDiagnostic == nullptr || id == 0 ||
-            !interface.QueryDiagnostic(context, &information) || information.ObjectId != id || information.Reserved != 0 ||
+            interface.Diagnostic.Query == nullptr || id == 0 ||
+            !interface.Diagnostic.Query(context, &information) || information.ObjectId != id || information.Reserved != 0 ||
             (information.Flags & ~(ABI::DiagnosticRegistersVerified | ABI::DiagnosticDmaVerified)) != 0)
             return InterfaceError::OperationFailed;
 

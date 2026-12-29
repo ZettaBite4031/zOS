@@ -28,6 +28,8 @@ extern "C" Zos::ABI::DriverStatus DriverEntry(const Zos::ABI::DriverContext* con
     interface->AddDevice = nullptr;
     interface->ProbeDevice = nullptr;
     interface->DescribeDevice = nullptr;
+    interface->RemoveDevice = nullptr;
+    interface->DmaIdle = nullptr;
 
     return DriverStatus::Success;
 }

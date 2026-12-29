@@ -38,12 +38,12 @@ namespace Zos::Kernel::Tests::Integration {
         }
     }
 
-    void VerifyDmaIsolation(State& memory, const Devices::DeviceManager& devices, const Time::MonotonicClock& clock,
+    void VerifyDmaIsolation(State& memory, Devices::DeviceManager& devices, const Time::MonotonicClock& clock,
         Platform::IOMMU::Remapper& iommu) noexcept {
         Require(iommu.IsActive() && iommu.FaultFree(), "DMA isolation test unavailable");
-        const Devices::Device* first{}, *second{};
+        Devices::Device* first{}, *second{};
         for (Uint32 i = 0; i < devices.Count(); i++) {
-            const auto& device = devices.At(i);
+            auto& device = devices.At(i);
             if (device.Information().VendorId != 0x1234 || device.Information().DeviceId != 0x11E8) continue;
             if (first == nullptr) first = &device;
             else if (second == nullptr) second = &device;
@@ -65,7 +65,11 @@ namespace Zos::Kernel::Tests::Integration {
         Uint64 peer_address{};
         Require(iommu.Map(*second, scratch, Limit, peer_address), "Peer DMA map failed");
         Devices::ResourceSession session{};
-        Require(session.Initialize(memory, *first, clock, iommu), "DMA test session failed");
+        Require(session.Initialize(memory, *first, clock, iommu, Limit, ABI::DriverDmaPolicy::AllowUntranslated,
+            [](const ABI::DeviceResources* access) noexcept {
+                Uint32 command{};
+                return access->Read(access->Context, 0x98, 4, &command) && (command & 1) == 0;
+            }, PhysicalAddress(0x10000000)), "DMA test session failed");
         const auto access = session.Interface();
         ABI::DmaBuffer buffer{};
         Require(access.Acquire(access.Context, 0) && access.AllocateDMA(access.Context, 1, Limit, &buffer) &&

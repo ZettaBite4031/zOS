@@ -20,7 +20,7 @@ namespace Zos::Kernel::Devices {
     // Owns coherent RAM and, when active, its device-visible translation.
     class DmaAllocation final {
     public:
-        [[nodiscard]] bool Allocate(Memory::State& memory, Platform::IOMMU::Remapper& iommu, const Device& device, Uint32 pages, Uint64 maximum_address, ABI::DmaBuffer& buffer) noexcept;
+        [[nodiscard]] bool Allocate(Memory::State& memory, Platform::IOMMU::Remapper& iommu, const Device& device, Uint32 pages, Uint64 maximum_address, ABI::DmaBuffer& buffer, Memory::PhysicalAddress minimum_backing = {}) noexcept;
         [[nodiscard]] bool Release(Memory::State& memory) noexcept;
         [[nodiscard]] bool IsAllocated() const noexcept { return m_Backing.IsValid(); }
 

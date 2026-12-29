@@ -8,15 +8,11 @@ namespace Zos::Kernel::Platform::PCI {
     namespace {
         using namespace Memory;
 
-        [[nodiscard]] bool Supported(const ABI::PciDeviceInformation& info) noexcept {
-            return info.HeaderType == 0 && ((info.VendorId == 0x1234 && info.DeviceId == 0x11E8) ||
-                (info.VendorId == 0x1B36 && info.DeviceId == 0x0005));
-        }
     }
 
     bool ResourceConfiguration::Initialize(Memory::State& memory, const Devices::Device& device) noexcept {
         const auto& info = device.Information();
-        if (m_Mapping.IsMapped() || !Supported(info) || device.Configuration().IsNull() ||
+        if (m_Mapping.IsMapped() || info.HeaderType != 0 || device.Configuration().IsNull() ||
             !device.Configuration().IsPageAligned()) return false;
         if (m_Mapping.Initialize(memory.MmioAddresses, memory.KernelPageMap, device.Configuration(), 1) != MmioMappingError::Success)
             return false;
@@ -53,8 +49,9 @@ namespace Zos::Kernel::Platform::PCI {
             const Uint32 mask_high = wide ? bars[i + 1] : 0;
             if (wide) bars[i + 1] = high;
             bars[i] = low;
-            if (bars[i] != low || (wide && bars[i + 1] != high) ||
-                !DecodeResource(low, high, mask_low, mask_high, resources[i])) return false;
+            if (bars[i] != low || (wide && bars[i + 1] != high))
+                Diagnostics::Fatal("PCI", "BAR restore failed");
+            if (!DecodeResource(low, high, mask_low, mask_high, resources[i])) return false;
             if (wide) i++;
         }
         return true;
@@ -76,10 +73,11 @@ namespace Zos::Kernel::Platform::PCI {
 
     bool DiscoverResources(Memory::State& memory, Devices::Device& device) noexcept {
         ResourceConfiguration configuration{};
-        if (device.ResourcesReady() || !configuration.Initialize(memory, device)) return false;
+        if (device.State() != Devices::DeviceState::Discovered || !configuration.Initialize(memory, device)) return false;
         ABI::ResourceInformation resources[6]{};
         const bool probed = configuration.Probe(resources);
-        if (!configuration.Close() || !probed) return false;
+        if (!configuration.Close()) Diagnostics::Fatal("PCI", "Resource discovery teardown failed");
+        if (!probed) return false;
         if (!device.SetResources(resources)) return false;
         for (Uint32 i = 0; i < 6; i++) {
             if (resources[i].Type == ABI::ResourceType::None) continue;

@@ -41,6 +41,7 @@ REQUIRED = (
     "[zOS/Step31B] DMA allocation, bidirectional transfer, and release verified.",
     "[zOS/Step31C] Translated DMA, cross-domain denial, and revocation verified.",
     "[zOS/Step32] Device interface publication, versioning, and dispatch verified.",
+    "[zOS/IV-H] Driver lifecycle and persistent device ownership verified.",
     "[zOS/IOMMU] VT-d translation active; two isolated EDU requesters.",
     "[zOS/Object] Owner release, closing, and final destruction verified.",
     "[zOS/Object] Mutex ownership and armed timer references drained.",
@@ -105,7 +106,7 @@ class BootMonitor:
                 "[zOS/Service] Failed peer released blocked client and IPC endpoints.",
                 "[zOS/Service] Cooperative shutdown and terminal reclamation verified.",
             ))
-            self.forbidden.update(marker for marker in REQUIRED if marker.startswith(("[zOS/Step30]", "[zOS/Step31", "[zOS/Step32]")))
+            self.forbidden.update(marker for marker in REQUIRED if marker.startswith(("[zOS/Step30]", "[zOS/Step31", "[zOS/Step32]", "[zOS/IV-H]")))
         else:
             self.forbidden.update((CORE_ONLY, "[zOS/Drivers] Core profile: no boot drivers selected.",
                                    "[zOS/Devices] Core profile: no device interfaces published."))

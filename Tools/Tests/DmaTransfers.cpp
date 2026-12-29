@@ -112,9 +112,12 @@ namespace {
             assert(interfaces.Entries[0].Header.Type == DeviceInterfaceType::Diagnostic &&
                 interfaces.Entries[0].Header.Version == DiagnosticInterfaceVersion &&
                 interfaces.Entries[0].Header.Size == sizeof(DeviceInterface));
+            assert(driver.DmaIdle != nullptr && driver.RemoveDevice != nullptr);
             DiagnosticInformation result{};
-            assert(interfaces.Entries[0].QueryDiagnostic(context, &result) && result.ObjectId == id &&
+            assert(interfaces.Entries[0].Diagnostic.Query(context, &result) && result.ObjectId == id &&
                 result.Flags == (DiagnosticRegistersVerified | DiagnosticDmaVerified));
+            assert(driver.RemoveDevice(&info, context) && !driver.ProbeDevice(&info, context) &&
+                !driver.RemoveDevice(&info, context) && !interfaces.Entries[0].Diagnostic.Query(context, &result));
         } else assert(interfaces.Count == 0);
         if (fixture.Timeout) {
             assert(fixture.Master && fixture.Allocated && fixture.Mapped && (fixture.Command & 1) != 0 && fixture.Transfers == 0);

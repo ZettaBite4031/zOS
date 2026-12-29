@@ -29,7 +29,7 @@ int main() {
     DeviceInterfaceSet valid{};
     assert(ValidateInterfaces(valid, executable));
     valid.Count = 1;
-    valid.Entries[0] = { { DeviceInterfaceType::Diagnostic, DiagnosticInterfaceVersion, sizeof(DeviceInterface) }, &Query };
+    valid.Entries[0] = { { DeviceInterfaceType::Diagnostic, DiagnosticInterfaceVersion, sizeof(DeviceInterface) }, { &Query } };
     assert(ValidateInterfaces(valid, executable));
 
     auto invalid = valid;
@@ -52,9 +52,9 @@ int main() {
     invalid.Entries[0].Header.Size--;
     assert(!ValidateInterfaces(invalid, executable));
     invalid = valid;
-    invalid.Entries[0].QueryDiagnostic = nullptr;
+    invalid.Entries[0].Diagnostic.Query = nullptr;
     assert(!ValidateInterfaces(invalid, executable));
-    invalid.Entries[0].QueryDiagnostic = &ForeignQuery;
+    invalid.Entries[0].Diagnostic.Query = &ForeignQuery;
     assert(!ValidateInterfaces(invalid, executable));
 
     const DeviceInterface* result{};
@@ -65,7 +65,7 @@ int main() {
     assert(QueryDiagnostic(*result, 12, 13, information) == InterfaceError::OperationFailed && information.ObjectId == 0);
     assert(QueryDiagnostic(*result, 12, 0, information) == InterfaceError::OperationFailed && information.ObjectId == 0);
     auto bad_result = *result;
-    bad_result.QueryDiagnostic = &InvalidResult;
+    bad_result.Diagnostic.Query = &InvalidResult;
     assert(QueryDiagnostic(bad_result, 12, 12, information) == InterfaceError::OperationFailed && information.Flags == 0);
     assert(FindInterface(valid, DeviceInterfaceType::Diagnostic, 2, result) == InterfaceError::IncompatibleVersion && result == nullptr);
     assert(FindInterface(valid, DeviceInterfaceType::NetworkAdapter, 1, result) == InterfaceError::NotSupported && result == nullptr);

@@ -33,6 +33,10 @@ def main() -> int:
             subprocess.run([*command, str(ROOT / "Tools/Tests/DmaTransfers.cpp"), str(ROOT / "Drivers/Tests/Edu/Edu.cpp"),
                             "-o", str(dma)], check=True)
             subprocess.run([str(dma)], check=True)
+            persistent = Path(temporary) / f"persistent{optimization}"
+            subprocess.run([*command, str(ROOT / "Tools/Tests/PersistentDevice.cpp"), str(ROOT / "Drivers/Tests/PciTest/PciTest.cpp"),
+                            "-o", str(persistent)], check=True)
+            subprocess.run([str(persistent)], check=True)
             iommu = Path(temporary) / f"iommu{optimization}"
             subprocess.run([*command, str(ROOT / "Tools/Tests/IommuTables.cpp"), "-o", str(iommu)], check=True)
             subprocess.run([str(iommu)], check=True)

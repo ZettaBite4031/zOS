@@ -8,7 +8,11 @@ namespace {
         .Match = DriverMatch::PciId,
         .VendorId = 0x1B36,
         .DeviceId = 0x0005,
+        .Resources = DriverResources::IdlePciEndpoint,
     };
+
+    struct Instance final { unsigned long long Id{}; const DeviceResources* Resources{}; };
+    Instance g_Instances[8]{};
 
     unsigned long long Probe() noexcept { return DriverProbeValue; }
 
@@ -37,7 +41,7 @@ namespace {
             !resources->Acquire(access, 0)) return DriverStatus::Rejected;
 
         // Test zero uses the synchronous no-eventfd path.
-                unsigned int width{}, offset{}, data{}, before{}, after{};
+        unsigned int width{}, offset{}, data{}, before{}, after{};
         DmaBuffer dma{};
         const bool verified = !resources->AllocateDMA(access, 1, 0x0FFFFFFF, &dma) &&
             !resources->SetBusMaster(access, true) && resources->Write(access, 0, 1, 0) &&
@@ -47,20 +51,38 @@ namespace {
             offset >= 16 && resources->Write(access, offset, width, data) &&
             ReadHeader32(*resources, 12, after) && after == 1 &&
             !resources->Read(access, mmio.Length, 1, &after);
-        const bool released = resources->Release(access);
-        if (!verified || !released) return DriverStatus::Rejected;
-
-        *context = device->ObjectId;
-        return DriverStatus::Success;
+        if (!verified) return DriverStatus::Rejected;
+        // Keep BAR 0 mapped and the stable resource table for later diagnostics.
+        // The kernel owns the lease and reclaims it on rejected publication.
+        for (const auto& instance : g_Instances)
+            if (instance.Id == device->ObjectId) return DriverStatus::Rejected;
+        for (unsigned int i = 0; i < sizeof(g_Instances) / sizeof(g_Instances[0]); ++i) {
+            if (g_Instances[i].Id != 0) continue;
+            g_Instances[i] = {device->ObjectId, resources};
+            *context = i + 1;
+            return DriverStatus::Success;
+        }
+        return DriverStatus::Rejected;
     }
 
     bool ProbeDevice(const PciDeviceInformation* device, unsigned long long context) noexcept {
-        return device != nullptr && context != 0 && device->ObjectId == context && (device->Bars[2] & 7) == 4;
+        return device != nullptr && context != 0 && context <= sizeof(g_Instances) / sizeof(g_Instances[0]) &&
+            g_Instances[context - 1].Id == device->ObjectId && g_Instances[context - 1].Resources != nullptr;
+    }
+
+    bool RemoveDevice(const PciDeviceInformation* device, unsigned long long context) noexcept {
+        if (!ProbeDevice(device, context)) return false;
+        g_Instances[context - 1] = {};
+        return true;
     }
 
     bool QueryDiagnostic(unsigned long long context, DiagnosticInformation* result) noexcept {
-        if (result == nullptr || context == 0) return false;
-        result->ObjectId = context;
+        if (result == nullptr || context == 0 || context > sizeof(g_Instances) / sizeof(g_Instances[0])) return false;
+        const auto& instance = g_Instances[context - 1];
+        if (instance.Id == 0 || instance.Resources == nullptr) return false;
+        unsigned int count{};
+        if (!ReadHeader32(*instance.Resources, 12, count) || count != 1) return false;
+        result->ObjectId = instance.Id;
         result->Flags = DiagnosticRegistersVerified;
         result->Reserved = 0;
         return true;
@@ -73,7 +95,7 @@ namespace {
         interfaces->Entries[0].Header.Type = DeviceInterfaceType::Diagnostic;
         interfaces->Entries[0].Header.Version = DiagnosticInterfaceVersion;
         interfaces->Entries[0].Header.Size = sizeof(DeviceInterface);
-        interfaces->Entries[0].QueryDiagnostic = g_QueryDiagnostic;
+        interfaces->Entries[0].Diagnostic.Query = g_QueryDiagnostic;
         interfaces->Count = 1;
         return true;
     }
@@ -82,6 +104,7 @@ namespace {
     DriverAddDevice volatile g_AddDevice{ &AddDevice };
     DriverProbeDevice volatile g_ProbeDevice{ &ProbeDevice };
     DriverDescribeDevice volatile g_DescribeDevice{ &DescribeDevice };
+    DriverRemoveDevice volatile g_RemoveDevice{ &RemoveDevice };
 }
 
 extern "C" Zos::ABI::DriverStatus DriverEntry(const Zos::ABI::DriverContext* context, Zos::ABI::DriverInterface* interface) noexcept {
@@ -97,6 +120,7 @@ extern "C" Zos::ABI::DriverStatus DriverEntry(const Zos::ABI::DriverContext* con
     interface->AddDevice = g_AddDevice;
     interface->ProbeDevice = g_ProbeDevice;
     interface->DescribeDevice = g_DescribeDevice;
+    interface->RemoveDevice = g_RemoveDevice;
 
     return DriverStatus::Success;
 }

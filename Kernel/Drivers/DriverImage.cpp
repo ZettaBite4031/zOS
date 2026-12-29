@@ -51,6 +51,14 @@ namespace Zos::Kernel::Drivers {
             const auto& descriptor = *reinterpret_cast<const ABI::DriverDescriptor*>(bytes);
             if (descriptor.Magic != ABI::DriverMagic || descriptor.Size != sizeof(descriptor) ||
                 descriptor.AbiVersion != ABI::DriverAbiVersion) return false;
+            if (descriptor.DmaAddressLimit == 0 ? descriptor.DmaPolicy != ABI::DriverDmaPolicy::None :
+                (descriptor.DmaPolicy != ABI::DriverDmaPolicy::TranslatedOnly &&
+                    descriptor.DmaPolicy != ABI::DriverDmaPolicy::AllowUntranslated)) return false;
+            if (descriptor.Match == ABI::DriverMatch::None) {
+                if (descriptor.Resources != ABI::DriverResources::None || descriptor.DmaAddressLimit != 0) return false;
+            } else if (descriptor.Resources != ABI::DriverResources::IdlePciEndpoint ||
+                descriptor.DmaAddressLimit > Memory::Dma32AddressLimit ||
+                (descriptor.DmaAddressLimit != 0 && descriptor.DmaAddressLimit < 2 * Memory::PageSize - 1)) return false;
             for (const auto byte : descriptor.Reserved) if (byte != 0) return false;
 
             const auto valid_name = [](const char* name, bool optional) noexcept {
@@ -207,10 +215,6 @@ namespace Zos::Kernel::Drivers {
             return true;
         }
 
-#if ZOS_INTEGRATION_TESTS
-        bool RejectLog(const char*) noexcept { return false; }
-#endif
-
         void Require(bool condition, const char* reason) noexcept {
             if (!condition) Diagnostics::Fatal("Drivers", reason);
         }
@@ -238,7 +242,9 @@ namespace Zos::Kernel::Drivers {
             Require(memory.KernelAddresses.Release(m_Reservation) == VirtualAllocationError::Success, "Driver reservation rollback failed.");
 
         m_Context = {};
+        m_Interface = {};
         m_ExecutableCount = 0;
+        m_Loaded = false;
     }
 
     DriverImage::LoadResult DriverImage::Load(Memory::State& memory, ExecutableImageView image, ABI::DriverLog log) noexcept {
@@ -317,11 +323,14 @@ namespace Zos::Kernel::Drivers {
         };
         const bool binds = layout.Descriptor->Match != ABI::DriverMatch::None;
         if (interface.Size != sizeof(interface) || interface.AbiVersion != ABI::DriverAbiVersion ||
-            !executable(reinterpret_cast<Uint64>(interface.Probe)) ||
+            (interface.Probe != nullptr && !executable(reinterpret_cast<Uint64>(interface.Probe))) ||
             (binds && (!executable(reinterpret_cast<Uint64>(interface.AddDevice)) ||
-                !executable(reinterpret_cast<Uint64>(interface.ProbeDevice)) ||
+                (interface.ProbeDevice != nullptr && !executable(reinterpret_cast<Uint64>(interface.ProbeDevice))) ||
+                !executable(reinterpret_cast<Uint64>(interface.RemoveDevice)) ||
                 (interface.DescribeDevice != nullptr && !executable(reinterpret_cast<Uint64>(interface.DescribeDevice))))) ||
-            (!binds && (interface.AddDevice != nullptr || interface.ProbeDevice != nullptr || interface.DescribeDevice != nullptr)))
+            (!binds && (interface.AddDevice != nullptr || interface.ProbeDevice != nullptr || interface.DescribeDevice != nullptr || interface.RemoveDevice != nullptr)) ||
+            (layout.Descriptor->DmaAddressLimit == 0 ? interface.DmaIdle != nullptr :
+                !executable(reinterpret_cast<Uint64>(interface.DmaIdle))))
             return fail(LoadResult::InvalidInterface);
         for (Uint64 i = 0; i < layout.ProgramCount; i++) {
             const auto& program = layout.Programs[i];
@@ -329,6 +338,7 @@ namespace Zos::Kernel::Drivers {
                 m_ExecutableRanges[m_ExecutableCount++] = { base + program.VirtualAddress, program.FileSize };
         }
         m_Interface = interface;
+        m_Loaded = true;
         return LoadResult::Success;
     }
 
@@ -338,12 +348,18 @@ namespace Zos::Kernel::Drivers {
     }
 
     bool DriverImage::AddDevice(const ABI::PciDeviceInformation& information, const ABI::DeviceResources& resources, unsigned long long& context) const noexcept {
+        context = 0;
         return IsLoaded() && m_Interface.AddDevice != nullptr &&
             m_Interface.AddDevice(&information, &resources, &context) == ABI::DriverStatus::Success;
     }
 
     bool DriverImage::ProbeDevice(const ABI::PciDeviceInformation& information, unsigned long long context) const noexcept {
-        return IsLoaded() && m_Interface.ProbeDevice != nullptr && m_Interface.ProbeDevice(&information, context);
+        return IsLoaded() && context != 0 && (m_Interface.ProbeDevice == nullptr || m_Interface.ProbeDevice(&information, context));
+    }
+
+    bool DriverImage::RemoveDevice(const ABI::PciDeviceInformation& information, Uint64 context) const noexcept {
+        return IsLoaded() && context != 0 && m_Interface.RemoveDevice != nullptr &&
+            m_Interface.RemoveDevice(&information, context);
     }
 
     bool DriverImage::IsExecutable(Uint64 address) const noexcept {
@@ -356,7 +372,7 @@ namespace Zos::Kernel::Drivers {
 
     bool DriverImage::DescribeDevice(const ABI::PciDeviceInformation& information, unsigned long long context, ABI::DeviceInterfaceSet& interfaces) const noexcept {
         interfaces = {};
-        if (!IsLoaded() || m_Interface.AddDevice == nullptr) return false;
+        if (!IsLoaded() || context == 0 || m_Interface.AddDevice == nullptr) return false;
         if (m_Interface.DescribeDevice == nullptr) return true;
 
         ABI::DeviceInterfaceSet proposed{};
@@ -369,74 +385,8 @@ namespace Zos::Kernel::Drivers {
         return true;
     }
 
-    bool DriverImage::VerifyLoadedProbe() const noexcept {
-        return IsLoaded() && m_Interface.Probe() == ABI::DriverProbeValue;
-    }
-
-    void DriverImage::Initialize(Memory::State& memory, ExecutableImageView image) noexcept {
+    DriverImage::LoadResult DriverImage::Initialize(Memory::State& memory, ExecutableImageView image) noexcept {
         Architecture::AMD64::ScopedInterruptDisable guard{};
-        Require(memory.KernelPageMap.IsActive() && !IsLoaded(), "Invalid driver initialization state.");
-#if ZOS_INTEGRATION_TESTS
-        Require(image.IsValid() && image.Size >= sizeof(ELF::Header), "Missing boot driver image.");
-        Require(Load(memory, { image.Data, sizeof(ELF::Header) - 1}, &Log) == LoadResult::InvalidImage, "Truncated driver accepted");
-        DriverLayout layout{};
-        Require(Inspect(image, layout), "Boot driver admission failed.");
-        void* storage{};
-        Require(memory.Heap.Allocate(image.Size, storage) == KernelHeapError::Success, "Driver admission probe allocation failed.");
-        auto* bytes = static_cast<Uint8*>(storage);
-        for (Uint64 i = 0; i < image.Size; i++) bytes[i] = image.Data[i];
-        const ExecutableImageView copy{ bytes, image.Size };
-        auto* header = reinterpret_cast<ELF::Header*>(bytes);
-        auto* programs = reinterpret_cast<ELF::ProgramHeader*>(bytes + header->ProgramHeaderOffset);
-        for (Uint64 i = 0; i < layout.ProgramCount; i++) {
-            auto& program = programs[i];
-            if (program.Type == ELF::ProgramType::Load && (program.Flags & ELF::Execute) != 0) {
-                program.Flags |= ELF::Write;
-                Require(Load(memory, copy, &Log) == LoadResult::InvalidImage, "Writable executable driver accepted");
-                program.Flags &= ~ELF::Write;
-            }
-            if (program.Type == static_cast<ELF::ProgramType>(ABI::DriverDescriptorProgramType)) {
-                auto* descriptor = reinterpret_cast<ABI::DriverDescriptor*>(bytes + program.Offset);
-                descriptor->AbiVersion++;
-                Require(Load(memory, copy, &Log) == LoadResult::InvalidImage, "Incompatible driver ABI accepted.");
-                descriptor->AbiVersion--;
-            }
-            if (program.Type == ELF::ProgramType::Dynamic) {
-                auto* entry = reinterpret_cast<ELF::DynamicEntry*>(bytes + program.Offset);
-                const auto tag = entry->Tag;
-                entry->Tag = ELF::DynamicTag::Needed;
-                Require(Load(memory, copy, &Log) == LoadResult::InvalidImage, "Unexpected driver dependency accepted.");
-                entry->Tag = tag;
-            }
-        }
-
-        const Uint64 relocation_offset = reinterpret_cast<const Uint8*>(layout.Relocations) - image.Data;
-        auto* relocation = reinterpret_cast<ELF::Rela*>(bytes + relocation_offset);
-        relocation->Information = static_cast<Uint64>(ELF::Amd64Relocation::Absolute64);
-        Require(Load(memory, copy, &Log) == LoadResult::InvalidImage, "Unsupported driver relocation accepted.");
-        Require(memory.Heap.Free(storage) == KernelHeapError::Success, "Driver admission probe release failed.");
-
-        const auto reserved = memory.KernelAddresses.Statistics().ReservedPages;
-        const auto mapped = memory.KernelPageMap.Statistics().MappedPages;
-        const auto tables = memory.KernelPageMap.Statistics().TablePages;
-        // The first attempt may grow the allocator's reusable metadata pools.
-        Require(Load(memory, image, &RejectLog) == LoadResult::EntryRejected, "Driver rejection probe failed.");
-        Require(!IsLoaded() && !m_Backing.IsValid() && !m_Reservation.IsValid() &&
-            memory.KernelAddresses.Statistics().ReservedPages == reserved &&
-            memory.KernelPageMap.Statistics().MappedPages == mapped &&
-            memory.KernelPageMap.Statistics().TablePages == tables, "Rejected driver retained mappings.");
-        const auto allocated = memory.Physical.Statistics().AllocatedPages;
-        Require(Load(memory, image, &RejectLog) == LoadResult::EntryRejected, "Driver rejection probe failed.");
-        Require(!IsLoaded() && !m_Backing.IsValid() && !m_Reservation.IsValid() &&
-            memory.KernelAddresses.Statistics().ReservedPages == reserved &&
-            memory.KernelPageMap.Statistics().MappedPages == mapped &&
-            memory.KernelPageMap.Statistics().TablePages == tables &&
-            memory.Physical.Statistics().AllocatedPages == allocated, "Rejected driver leaked resources.");
-#endif
-        Require(Load(memory, image, &Log) == LoadResult::Success, "Boot driver load failed.");
-        Require(m_Interface.Probe() == ABI::DriverProbeValue, "Relocated driver callback failed.");
-#if ZOS_INTEGRATION_TESTS
-        Diagnostics::Write("[zOS/Step28] Native driver entry, relocation, permissions, and rollback verified.\n");
-#endif
+        return Load(memory, image, &Log);
     }
 }

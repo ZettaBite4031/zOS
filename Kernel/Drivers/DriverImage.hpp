@@ -14,17 +14,15 @@ namespace Zos::Kernel::Drivers {
 
         [[nodiscard]] static const ABI::DriverDescriptor* InspectDescriptor(Executables::ExecutableImageView image) noexcept;
 
-        void Initialize(Memory::State& memory, Executables::ExecutableImageView image) noexcept;
-
-        [[nodiscard]] bool VerifyLoadedProbe() const noexcept;
 
         [[nodiscard]] bool AddDevice(const ABI::PciDeviceInformation& information, const ABI::DeviceResources& resources, unsigned long long& context) const noexcept;
         [[nodiscard]] bool ProbeDevice(const ABI::PciDeviceInformation& information, unsigned long long context) const noexcept;
         [[nodiscard]] bool DescribeDevice(const ABI::PciDeviceInformation& information, unsigned long long context, ABI::DeviceInterfaceSet& interfaces) const noexcept;
 
-        [[nodiscard]] bool IsLoaded() const noexcept { return m_Interface.Probe != nullptr; }
+        [[nodiscard]] bool IsLoaded() const noexcept { return m_Loaded; }
+        [[nodiscard]] bool RemoveDevice(const ABI::PciDeviceInformation& information, Uint64 context) const noexcept;
+        [[nodiscard]] ABI::DriverDmaIdle DmaIdle() const noexcept { return m_Interface.DmaIdle; }
 
-    private:
         enum class LoadResult : Uint32 {
             Success,
             InvalidImage,
@@ -34,6 +32,13 @@ namespace Zos::Kernel::Drivers {
             InvalidInterface,
         };
 
+        [[nodiscard]] LoadResult Initialize(Memory::State& memory, Executables::ExecutableImageView image) noexcept;
+#if ZOS_INTEGRATION_TESTS
+        [[nodiscard]] bool VerifyLoadedProbe() const noexcept;
+        void VerifyAdmission(Memory::State& memory, Executables::ExecutableImageView image) noexcept;
+#endif
+
+    private:
         [[nodiscard]] LoadResult Load(Memory::State& memory, Executables::ExecutableImageView image, ABI::DriverLog log) noexcept;
         void Rollback(Memory::State& memory) noexcept;
 
@@ -54,5 +59,6 @@ namespace Zos::Kernel::Drivers {
         bool m_Protected[MaximumPages]{};
         ABI::DriverContext m_Context{};
         ABI::DriverInterface m_Interface{};
+        bool m_Loaded{};
     };
 }
